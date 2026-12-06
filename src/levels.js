@@ -45,7 +45,8 @@
         { x: 1120, y: 740, w: 46, h: 113 },
       ],
       conveyors: [
-        { x: 340, y: 760, w: 300, h: 36, dirX: 1, dirY: 0, speed: 170 },
+        { x: 340, y: 760, w: 300, h: 36, dirX: 1, dirY: 0, speed: 165, gyroLinked: true },
+        { x: 1020, y: 650, w: 230, h: 36, dirX: -1, dirY: 0, speed: 160, moveAxis: 'x', moveRange: 75, moveFreq: 0.9, phase: 0, autoReverse: true, reversePeriod: 6.0 },
       ],
       movingGears: [
         { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.8, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.1, phase: 0 },
@@ -99,8 +100,9 @@
         { x: 920, y: 710, w: 46, h: 143 },
       ],
       conveyors: [
-        { x: 320, y: 770, w: 260, h: 34, dirX: 1, dirY: 0, speed: 185 },
-        { x: 1010, y: 530, w: 260, h: 36, dirX: 1, dirY: 0, speed: 185 },
+        { x: 320, y: 770, w: 260, h: 34, dirX: 1, dirY: 0, speed: 180, autoReverse: true, reversePeriod: 5.8 },
+        { x: 1010, y: 530, w: 260, h: 36, dirX: -1, dirY: 0, speed: 185, gyroLinked: true, stabilityReverse: true },
+        { x: 150, y: 420, w: 200, h: 36, dirX: 1, dirY: 0, speed: 155, moveAxis: 'y', moveRange: 55, moveFreq: 1.1, phase: 0 },
       ],
       movingGears: [
         { x: 520, y: 690, radius: 44, teeth: 10, speed: -2.0, metal: 'brass', moveAxis: 'y', moveRange: 75, moveFreq: 1.3, phase: 0 },
@@ -158,8 +160,9 @@
         { x: 1306, y: 740, w: 44, h: 113 },
       ],
       conveyors: [
-        { x: 140, y: 500, w: 240, h: 36, dirX: -1, dirY: 0, speed: 190 },
-        { x: 1220, y: 500, w: 240, h: 36, dirX: 1, dirY: 0, speed: 190 },
+        { x: 140, y: 500, w: 240, h: 36, dirX: -1, dirY: 0, speed: 185, gyroLinked: true },
+        { x: 1220, y: 500, w: 240, h: 36, dirX: 1, dirY: 0, speed: 185, gyroLinked: true },
+        { x: 700, y: 175, w: 200, h: 36, dirX: 1, dirY: 0, speed: 170, autoReverse: true, reversePeriod: 5.0 },
       ],
       movingGears: [
         { x: 625, y: 500, radius: 40, teeth: 10, speed: 2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 0 },
@@ -215,8 +218,9 @@
         { x: 1020, y: 710, w: 46, h: 143 },
       ],
       conveyors: [
-        { x: 550, y: 625, w: 230, h: 36, dirX: 1, dirY: 0, speed: 200 },
-        { x: 840, y: 295, w: 230, h: 36, dirX: -1, dirY: 0, speed: 200 },
+        { x: 550, y: 625, w: 230, h: 36, dirX: 1, dirY: 0, speed: 195, gyroLinked: true },
+        { x: 840, y: 295, w: 230, h: 36, dirX: -1, dirY: 0, speed: 195, gyroLinked: true, stabilityReverse: true },
+        { x: 130, y: 515, w: 210, h: 36, dirX: 1, dirY: 0, speed: 165, moveAxis: 'y', moveRange: 65, moveFreq: 1.0, phase: 0, autoReverse: true, reversePeriod: 5.5 },
       ],
       movingGears: [
         { x: 780, y: 800, radius: 48, teeth: 10, speed: 2.0, metal: 'brass', moveAxis: 'x', moveRange: 120, moveFreq: 1.3, phase: 0 },
@@ -281,8 +285,9 @@
         { x: 978, y: 740, w: 42, h: 113 },
       ],
       conveyors: [
-        { x: 280, y: 740, w: 240, h: 36, dirX: -1, dirY: 0, speed: 200 },
-        { x: 1080, y: 740, w: 240, h: 36, dirX: 1, dirY: 0, speed: 200 },
+        { x: 280, y: 740, w: 240, h: 36, dirX: -1, dirY: 0, speed: 195, gyroLinked: true, stabilityReverse: true },
+        { x: 1080, y: 740, w: 240, h: 36, dirX: 1, dirY: 0, speed: 195, gyroLinked: true, stabilityReverse: true },
+        { x: 690, y: 625, w: 220, h: 36, dirX: 1, dirY: 0, speed: 180, moveAxis: 'x', moveRange: 90, moveFreq: 1.15, phase: 0, autoReverse: true, reversePeriod: 4.8 },
       ],
       movingGears: [
         { x: 430, y: 650, radius: 44, teeth: 10, speed: 2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 0 },

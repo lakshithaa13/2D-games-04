@@ -96,6 +96,7 @@
         const wh = scene.level.worldHeight || vh;
         const platforms = scene.platforms || scene.level.platforms || [];
 
+        const conveyors = scene.conveyors || scene.level.conveyors || [];
         this._drawWorldFloor(ctx, ww, wh, scene.level);
         this._drawFurnaces(ctx, scene.level.furnaces || [], scene.time);
         this._drawGears(ctx, scene.gears, 'back');
@@ -107,7 +108,7 @@
           scene.time
         );
         this._drawGyroscopes(ctx, scene.level.gyroscopes || [], scene.time, scene.gyro);
-        this._drawConveyors(ctx, scene.level.conveyors || [], scene.time);
+        this._drawConveyors(ctx, conveyors, scene.time);
         this._drawConduits(ctx, scene.nodes, scene.time);
         this._drawGears(ctx, scene.gears, 'mid');
         this._drawArenaFrame(ctx, ww, wh, scene.level);
@@ -637,103 +638,143 @@
 
     _drawConveyors(ctx, conveyors, time) {
       for (const c of conveyors) {
-        const isHorizontal = Math.abs(c.dirX) >= Math.abs(c.dirY);
-        const dirSign = isHorizontal ? Math.sign(c.dirX) : Math.sign(c.dirY);
+        const dirSign = c.effectiveDirX ?? (c.dirX >= 0 ? 1 : -1);
+        const beltOffset = c.beltOffset ?? time * (c.speed || 175) * 0.42 * dirSign;
+        const gearAngle = c.gearAngle ?? time * 2.5 * dirSign;
+        const cx = c.x + c.w * 0.5;
+        const cy = c.y + c.h * 0.5;
+        const halfW = c.w * 0.5;
+        const halfH = c.h * 0.5;
+        const isSurging = Boolean(c.isSurging);
 
         ctx.save();
+
+        // Guide track rail behind moving conveyor platforms
+        if (c.moveRange > 0) {
+          const rx1 =
+            c.moveAxis === 'x' ? c.baseX + halfW - c.moveRange : c.baseX + halfW;
+          const rx2 =
+            c.moveAxis === 'x' ? c.baseX + halfW + c.moveRange : c.baseX + halfW;
+          const ry1 =
+            c.moveAxis === 'y' ? c.baseY + halfH - c.moveRange : c.baseY + halfH;
+          const ry2 =
+            c.moveAxis === 'y' ? c.baseY + halfH + c.moveRange : c.baseY + halfH;
+
+          ctx.strokeStyle = 'rgba(219, 176, 92, 0.28)';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(rx1, ry1);
+          ctx.lineTo(rx2, ry2);
+          ctx.stroke();
+
+          ctx.fillStyle = THEME.brassBright;
+          ctx.beginPath();
+          ctx.arc(rx1, ry1, 5, 0, Math.PI * 2);
+          ctx.arc(rx2, ry2, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.translate(cx, cy);
+        ctx.rotate(c.tiltAngle || 0);
 
         // Soft cast drop shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-        ctx.fillRect(c.x + 6, c.y + 8, c.w, c.h);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(-halfW + 6, -halfH + 8, c.w, c.h);
 
         // Conveyor bed
-        ctx.fillStyle = '#151820';
-        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.fillStyle = '#14171f';
+        ctx.fillRect(-halfW, -halfH, c.w, c.h);
 
-        // Animated belt treads & directional chevrons (clipped to belt interior)
+        // Animated ribbed belt texture & directional chevrons
         ctx.save();
         ctx.beginPath();
-        ctx.rect(c.x + 4, c.y + 4, c.w - 8, c.h - 8);
+        ctx.rect(-halfW + 4, -halfH + 4, c.w - 8, c.h - 8);
         ctx.clip();
 
-        const spacing = 28;
-        const offset = ((time * c.speed * 0.35 * dirSign) % spacing + spacing) % spacing;
+        const spacing = 26;
+        const offset = ((beltOffset % spacing) + spacing) % spacing;
+        const chevronColor =
+          isSurging && c.stabilityReverse
+            ? '#ff6259'
+            : dirSign > 0
+            ? THEME.amberGlow
+            : THEME.aetherCyan;
 
-        ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
-        ctx.lineWidth = 3;
+        for (let sx = -halfW - spacing + offset; sx < halfW + spacing; sx += spacing) {
+          // Textured rubber belt rib
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+          ctx.fillRect(sx - 3, -halfH + 4, 6, c.h - 8);
 
-        if (isHorizontal) {
-          for (let sx = c.x - spacing + offset; sx < c.x + c.w + spacing; sx += spacing) {
-            // Belt cleat
-            ctx.beginPath();
-            ctx.moveTo(sx, c.y + 5);
-            ctx.lineTo(sx, c.y + c.h - 5);
-            ctx.stroke();
+          ctx.strokeStyle = 'rgba(219, 176, 92, 0.24)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx, -halfH + 5);
+          ctx.lineTo(sx, halfH - 5);
+          ctx.stroke();
 
-            // Glowing chevron arrow
-            ctx.strokeStyle = 'rgba(255, 155, 56, 0.65)';
-            ctx.lineWidth = 2;
-            const cy = c.y + c.h * 0.5;
-            const tip = sx + dirSign * 7;
-            const tail = sx - dirSign * 5;
-            ctx.beginPath();
-            ctx.moveTo(tail, cy - 8);
-            ctx.lineTo(tip, cy);
-            ctx.lineTo(tail, cy + 8);
-            ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
-            ctx.lineWidth = 3;
-          }
-        } else {
-          for (let sy = c.y - spacing + offset; sy < c.y + c.h + spacing; sy += spacing) {
-            ctx.beginPath();
-            ctx.moveTo(c.x + 5, sy);
-            ctx.lineTo(c.x + c.w - 5, sy);
-            ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(255, 155, 56, 0.65)';
-            ctx.lineWidth = 2;
-            const cx = c.x + c.w * 0.5;
-            const tip = sy + dirSign * 7;
-            const tail = sy - dirSign * 5;
-            ctx.beginPath();
-            ctx.moveTo(cx - 8, tail);
-            ctx.lineTo(cx, tip);
-            ctx.lineTo(cx + 8, tail);
-            ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
-            ctx.lineWidth = 3;
-          }
+          // Glowing directional chevron
+          ctx.strokeStyle = chevronColor;
+          ctx.globalAlpha = 0.78;
+          ctx.lineWidth = 2;
+          const tip = sx + dirSign * 6;
+          const tail = sx - dirSign * 4;
+          ctx.beginPath();
+          ctx.moveTo(tail, -7);
+          ctx.lineTo(tip, 0);
+          ctx.lineTo(tail, 7);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
         }
         ctx.restore();
 
         // Heavy metallic side rails
-        ctx.strokeStyle = THEME.brassMid;
+        ctx.strokeStyle = isSurging ? THEME.amberGlow : THEME.brassMid;
         ctx.lineWidth = 3;
-        ctx.strokeRect(c.x, c.y, c.w, c.h);
+        ctx.strokeRect(-halfW, -halfH, c.w, c.h);
 
-        // End roller pulleys with brass axle caps
-        const rollers = isHorizontal
-          ? [
-              [c.x + 10, c.y + c.h * 0.5],
-              [c.x + c.w - 10, c.y + c.h * 0.5],
-            ]
-          : [
-              [c.x + c.w * 0.5, c.y + 10],
-              [c.x + c.w * 0.5, c.y + c.h - 10],
-            ];
+        // Mechanical drive gears at both ends of the conveyor
+        const gearRadius = Math.max(12, halfH * 0.74);
+        this._drawSingleGear(
+          ctx,
+          {
+            x: -halfW + 14,
+            y: 0,
+            radius: gearRadius,
+            teeth: 8,
+            angle: gearAngle,
+            metal: 'brass',
+          },
+          0.95
+        );
+        this._drawSingleGear(
+          ctx,
+          {
+            x: halfW - 14,
+            y: 0,
+            radius: gearRadius,
+            teeth: 8,
+            angle: gearAngle,
+            metal: 'brass',
+          },
+          0.95
+        );
 
-        for (const [rx, ry] of rollers) {
-          ctx.beginPath();
-          ctx.arc(rx, ry, 7, 0, Math.PI * 2);
-          ctx.fillStyle = THEME.copperMid;
-          ctx.fill();
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = THEME.brassHighlight;
-          ctx.stroke();
-        }
+        // Center direction & stability status indicator badge
+        const badgeW = 54;
+        const badgeH = 15;
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.88)';
+        ctx.fillRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH);
+        ctx.strokeStyle = isSurging ? THEME.amberGlow : dirSign > 0 ? THEME.brassBright : THEME.aetherCyan;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH);
+
+        ctx.fillStyle = isSurging && c.stabilityReverse ? '#ff6259' : dirSign > 0 ? THEME.amberGlow : THEME.aetherCyan;
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const dirTag = dirSign > 0 ? 'FWD →' : '← REV';
+        ctx.fillText(dirTag, 0, 0.5);
 
         ctx.restore();
       }

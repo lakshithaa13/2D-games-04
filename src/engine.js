@@ -14,6 +14,7 @@
     CollisionSystem,
     GyroscopeMechanism,
     PlatformBalancer,
+    ConveyorSystem,
     WindSystem,
     ExternalJoltSystem,
     getLevelByIndex,
@@ -97,6 +98,7 @@
       this.collision = new CollisionSystem();
       this.gyroscope = new GyroscopeMechanism();
       this.platformBalancer = new PlatformBalancer();
+      this.conveyorSystem = new ConveyorSystem();
       this.wind = new WindSystem();
       this.jolts = new ExternalJoltSystem();
       this.platformBalance = {
@@ -109,6 +111,7 @@
       this.gears = [];
       this.movingGears = [];
       this.platforms = [];
+      this.conveyors = [];
       this.solidGroups = [];
       this.nodes = [];
       this.particles = [];
@@ -175,11 +178,12 @@
       }));
 
       this.platforms = this.platformBalancer.createPlatforms(level.platforms);
+      this.conveyors = this.conveyorSystem.createConveyors(level.conveyors);
 
       this.solidGroups = [
         this.platforms,
         level.pillars || [],
-        level.conveyors || [],
+        this.conveyors,
       ];
 
       const target = level.gyroTarget || { outerDeg: 0, innerDeg: 90 };
@@ -460,6 +464,7 @@
         dt,
         windSnap.signedForce
       );
+      this.conveyorSystem.update(this.conveyors, gyroSnap, this.time, dt);
 
       // Emit warning sparks from unstable platforms
       if (this.platformBalance.unstableCount > 0) {
@@ -905,6 +910,7 @@
         gears: this.gears,
         movingGears: this.movingGears,
         platforms: this.platforms,
+        conveyors: this.conveyors,
         gyro: this.gyroscope.getStateSnapshot(),
         wind: this.wind.getSnapshot(),
         jolt: this.jolts.getSnapshot(),

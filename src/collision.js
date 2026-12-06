@@ -177,22 +177,23 @@
               continue;
             }
 
-            if (stepVx > 0) {
+            const relVx = stepVx - (rect.vx || 0);
+            if (relVx > 0) {
               if (Math.abs(player.vx) > 95) {
                 events.wallHit = 'right';
                 events.wallContactX = rect.x;
                 events.wallContactY = player.y;
               }
               player.x = rect.x - halfW;
-              player.vx = 0;
-            } else if (stepVx < 0) {
+              if (player.vx > 0) player.vx = 0;
+            } else if (relVx < 0) {
               if (Math.abs(player.vx) > 95) {
                 events.wallHit = 'left';
                 events.wallContactX = rect.x + rect.w;
                 events.wallContactY = player.y;
               }
               player.x = rect.x + rect.w + halfW;
-              player.vx = 0;
+              if (player.vx < 0) player.vx = 0;
             }
           }
         }
@@ -242,7 +243,7 @@
             if (
               player.vy >= 0 &&
               currBottom >= topY - 1 &&
-              (prevBottom <= topY + 14 || (isSameTiltPlat && currBottom <= topY + 18))
+              (prevBottom <= topY + 16 || (isSameTiltPlat && currBottom <= topY + 22))
             ) {
               player.y = topY - halfH;
               if (player.vy > peakFallVy) peakFallVy = player.vy;
@@ -252,8 +253,12 @@
               if (typeof rect.id === 'number') {
                 player.standingPlatformId = rect.id;
               }
-              if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
-                player.groundConveyorSpeed = rect.dirX * rect.speed;
+              if (typeof rect.effectiveDirX === 'number') {
+                player.groundConveyorSpeed =
+                  (rect.vx || 0) + rect.effectiveDirX * (rect.effectiveSpeed || 0);
+                events.standingSurface = 'conveyor';
+              } else if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
+                player.groundConveyorSpeed = (rect.vx || 0) + rect.dirX * rect.speed;
                 events.standingSurface = 'conveyor';
               } else {
                 player.groundConveyorSpeed = rect.vx || 0;
