@@ -1,101 +1,145 @@
 /**
- * GYROFORGE — Momentum-Crank Gyroscope Mechanics & Platform Stability System
+ * GYROFORGE — Momentum-Crank Gyroscope & Independent Gimbal Ring Control
  */
 (function initGyroscope(global) {
   'use strict';
 
   const GYROFORGE = (global.GYROFORGE = global.GYROFORGE || {});
 
+  function normalizeDeg(rad) {
+    const deg = Math.round((rad * 180) / Math.PI);
+    return ((deg % 360) + 360) % 360;
+  }
+
+  function angularDiffDeg(a, b) {
+    const diff = Math.abs(a - b) % 360;
+    return diff > 180 ? 360 - diff : diff;
+  }
+
   class GyroscopeMechanism {
     constructor() {
-      this.outerInertia = 1.8;
-      this.innerInertia = 0.95;
-      this.crankTorque = 11.5;
-      this.trimTorque = 7.5;
-      this.outerDrag = 0.14;
-      this.innerDrag = 0.22;
-      this.couplingStiffness = 1.6;
-      this.maxAngularVelocity = 8.5;
+      this.outerInertia = 1.65;
+      this.innerInertia = 1.15;
+      this.outerTorque = 12.0;
+      this.innerTorque = 10.5;
+      this.outerDrag = 1.15;
+      this.innerDrag = 1.35;
+      this.maxAngularVelocity = 7.5;
+      this.alignmentToleranceDeg = 18;
+
+      this.targetOuterDeg = 0;
+      this.targetInnerDeg = 90;
 
       this.reset();
     }
 
+    setTargetOrientation(outerDeg = 0, innerDeg = 90) {
+      this.targetOuterDeg = ((outerDeg % 360) + 360) % 360;
+      this.targetInnerDeg = ((innerDeg % 360) + 360) % 360;
+    }
+
     reset() {
-      this.outerAngle = 0;
-      this.innerAngle = Math.PI * 0.25;
+      this.outerAngle = (this.targetOuterDeg * Math.PI) / 180 - 0.55;
+      this.innerAngle = (this.targetInnerDeg * Math.PI) / 180 + 0.65;
       this.crankAngle = 0;
 
-      // Start with healthy initial gyroscopic momentum
-      this.outerVelocity = 3.5;
-      this.innerVelocity = -3.8;
-      this.stability = 0.9;
+      // Start with gentle momentum near target so platforms begin stable
+      this.outerVelocity = 1.4;
+      this.innerVelocity = -1.6;
+      this.stability = 0.85;
       this.precessionTilt = 0;
       this.isCranking = false;
-      this.crankDirection = 0;
+      this.outerAligned = false;
+      this.innerAligned = false;
+      this.bothAligned = false;
       this.crankTickAccumulator = 0;
     }
 
     /**
-     * Applies a mechanical shock/perturbation (e.g. gear collision or hard drop).
+     * Applies a mechanical shock/perturbation (e.g. moving gear impact).
      * @param {number} amount 0..0.3
      */
     perturb(amount) {
       const clamped = Math.max(0, Math.min(0.3, amount));
-      this.stability = Math.max(0.08, this.stability - clamped);
-      this.innerVelocity *= 1 - clamped * 0.45;
+      this.stability = Math.max(0.1, this.stability - clamped);
+      this.outerVelocity += (Math.random() > 0.5 ? 1 : -1) * clamped * 3.2;
+      this.innerVelocity += (Math.random() > 0.5 ? -1 : 1) * clamped * 3.6;
     }
 
     /**
-     * Updates gyroscope rotational inertia, momentum transfer, and stability.
-     * @param {number} crankInput -1 (Q), 0, or +1 (E)
-     * @param {number} trimInput -1 (Z), 0, or +1 (C)
+     * Updates independent outer & inner gimbal ring rotation, momentum,
+     * gradual deceleration, gyroscope orientation, alignment, and stability.
+     *
+     * @param {number} outerInput -1 (Q/U), 0, or +1 (E/O)
+     * @param {number} innerInput -1 (Z/J), 0, or +1 (C/L)
      * @param {number} dt
-     * @returns {{ crankTicked: boolean }}
+     * @returns {{ crankTicked: boolean, justAligned: boolean }}
      */
-    update(crankInput, trimInput, dt) {
-      this.isCranking = crankInput !== 0 || trimInput !== 0;
-      this.crankDirection = crankInput;
+    update(outerInput, innerInput, dt) {
+      this.isCranking = outerInput !== 0 || innerInput !== 0;
 
-      // Outer ring rotational inertia & viscous bearing drag
-      const outerTorque = crankInput * this.crankTorque - this.outerVelocity * this.outerDrag;
-      const outerAccel = outerTorque / this.outerInertia;
+      // Independent momentum-based rotation & gradual deceleration for Outer Ring
+      const outerNetTorque = outerInput * this.outerTorque - this.outerVelocity * this.outerDrag;
+      const outerAccel = outerNetTorque / this.outerInertia;
       this.outerVelocity = Math.max(
         -this.maxAngularVelocity,
         Math.min(this.maxAngularVelocity, this.outerVelocity + outerAccel * dt)
       );
+      if (outerInput === 0 && Math.abs(this.outerVelocity) < 0.01) {
+        this.outerVelocity = 0;
+      }
 
-      // Inner ring coupled counter-precession + manual trim
-      const targetInnerVel = -this.outerVelocity * 1.15;
-      const coupling = (targetInnerVel - this.innerVelocity) * this.couplingStiffness;
-      const innerTorque =
-        coupling + trimInput * this.trimTorque - this.innerVelocity * this.innerDrag;
-      const innerAccel = innerTorque / this.innerInertia;
+      // Independent momentum-based rotation & gradual deceleration for Inner Ring
+      const innerNetTorque = innerInput * this.innerTorque - this.innerVelocity * this.innerDrag;
+      const innerAccel = innerNetTorque / this.innerInertia;
       this.innerVelocity = Math.max(
-        -this.maxAngularVelocity * 1.25,
-        Math.min(this.maxAngularVelocity * 1.25, this.innerVelocity + innerAccel * dt)
+        -this.maxAngularVelocity,
+        Math.min(this.maxAngularVelocity, this.innerVelocity + innerAccel * dt)
       );
+      if (innerInput === 0 && Math.abs(this.innerVelocity) < 0.01) {
+        this.innerVelocity = 0;
+      }
 
       this.outerAngle += this.outerVelocity * dt;
       this.innerAngle += this.innerVelocity * dt;
-      this.crankAngle += (crankInput * 5.4 + this.outerVelocity * 0.65) * dt;
+      this.crankAngle += (outerInput * 5.2 + innerInput * 3.6 + (this.outerVelocity - this.innerVelocity) * 0.4) * dt;
 
-      // Angular momentum determines gyroscopic stability (0..1)
-      const effectiveMomentum =
-        Math.abs(this.outerVelocity) * 0.78 + Math.abs(this.innerVelocity) * 0.28;
-      const targetStability = Math.max(
-        0.1,
-        Math.min(1, 0.12 + 0.88 * Math.min(1, effectiveMomentum / 3.85))
+      // Check ring alignment against chamber target orientation
+      const outerDeg = normalizeDeg(this.outerAngle);
+      const innerDeg = normalizeDeg(this.innerAngle);
+      const outerDiff = angularDiffDeg(outerDeg, this.targetOuterDeg);
+      const innerDiff = angularDiffDeg(innerDeg, this.targetInnerDeg);
+
+      const wasBothAligned = this.bothAligned;
+      this.outerAligned = outerDiff <= this.alignmentToleranceDeg;
+      this.innerAligned = innerDiff <= this.alignmentToleranceDeg;
+      this.bothAligned = this.outerAligned && this.innerAligned;
+
+      const justAligned = !wasBothAligned && this.bothAligned;
+
+      // Combine rotational momentum + alignment accuracy into gyroscopic stability
+      const momentumScore = Math.min(
+        1,
+        (Math.abs(this.outerVelocity) + Math.abs(this.innerVelocity)) / 4.0
       );
+      const outerAlignScore = Math.max(0, 1 - outerDiff / 110);
+      const innerAlignScore = Math.max(0, 1 - innerDiff / 110);
+      const alignScore = (outerAlignScore + innerAlignScore) * 0.5;
 
-      const rate = crankInput !== 0 || trimInput !== 0 ? 3.4 : 1.8;
-      this.stability += (targetStability - this.stability) * (1 - Math.exp(-rate * dt));
+      const targetStability = this.bothAligned
+        ? 1
+        : Math.max(0.14, Math.min(1, 0.16 + 0.44 * momentumScore + 0.42 * alignScore));
 
-      // Precession wobble increases when stability drops
-      this.precessionTilt = (1 - this.stability) * 0.42;
+      const stabRate = this.bothAligned ? 5.0 : this.isCranking ? 3.2 : 1.5;
+      this.stability += (targetStability - this.stability) * (1 - Math.exp(-stabRate * dt));
+
+      // Precession tilt reflects instability & ring offset
+      this.precessionTilt = (1 - this.stability) * 0.44;
 
       let crankTicked = false;
-      if (crankInput !== 0) {
-        this.crankTickAccumulator += Math.abs(this.crankAngle * 0.08 + crankInput * dt * 4.5);
+      if (this.isCranking) {
+        this.crankTickAccumulator +=
+          (Math.abs(outerInput) + Math.abs(innerInput)) * dt * 4.4;
         if (this.crankTickAccumulator >= 0.85) {
           this.crankTickAccumulator = 0;
           crankTicked = true;
@@ -104,12 +148,11 @@
         this.crankTickAccumulator = 0;
       }
 
-      return { crankTicked };
+      return { crankTicked, justAligned };
     }
 
     /**
      * Updates platform positions based on current gyroscope stability.
-     * Gyro-linked platforms remain level when stable and sag/oscillate when unstable.
      */
     updatePlatforms(platforms, time, dt) {
       if (!platforms || dt <= 0) return;
@@ -146,25 +189,32 @@
       return Math.round(this.stability * 100);
     }
 
-    getStatusLabel() {
-      if (this.stability >= 0.65) return 'STABLE';
-      if (this.stability >= 0.35) return 'CAUTION';
-      return 'UNSTABLE';
+    getOrientationRad() {
+      return (this.outerAngle + this.innerAngle) * 0.5;
     }
 
     getStateSnapshot() {
+      const outerDeg = normalizeDeg(this.outerAngle);
+      const innerDeg = normalizeDeg(this.innerAngle);
       return {
         outerAngle: this.outerAngle,
         innerAngle: this.innerAngle,
         crankAngle: this.crankAngle,
+        outerDeg,
+        innerDeg,
+        targetOuterDeg: this.targetOuterDeg,
+        targetInnerDeg: this.targetInnerDeg,
         outerVelocity: this.outerVelocity,
         innerVelocity: this.innerVelocity,
+        orientationRad: this.getOrientationRad(),
+        orientationDeg: normalizeDeg(this.getOrientationRad()),
+        outerAligned: this.outerAligned,
+        innerAligned: this.innerAligned,
+        bothAligned: this.bothAligned,
         stability: this.stability,
         stabilityPercent: this.getStabilityPercent(),
-        statusLabel: this.getStatusLabel(),
         precessionTilt: this.precessionTilt,
         isCranking: this.isCranking,
-        crankDirection: this.crankDirection,
       };
     }
   }

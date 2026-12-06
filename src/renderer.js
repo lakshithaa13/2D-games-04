@@ -345,6 +345,12 @@
       const stability = gyro ? gyro.stability : 1;
       const tilt = gyro ? gyro.precessionTilt : 0;
       const isCranking = Boolean(gyro && gyro.isCranking);
+      const targetOuterRad = ((gyro?.targetOuterDeg ?? 0) * Math.PI) / 180;
+      const targetInnerRad = ((gyro?.targetInnerDeg ?? 90) * Math.PI) / 180;
+      const outerAligned = Boolean(gyro?.outerAligned);
+      const innerAligned = Boolean(gyro?.innerAligned);
+      const bothAligned = Boolean(gyro?.bothAligned);
+      const orientationRad = gyro ? gyro.orientationRad : (outerA + innerA) * 0.5;
 
       for (let i = 0; i < gyroscopes.length; i += 1) {
         const g = gyroscopes[i];
@@ -355,13 +361,14 @@
         ctx.save();
         ctx.translate(g.x, g.y);
 
-        // Illuminated floor pool reactive to gyroscope stability
-        const lightColor =
-          stability >= 0.65
-            ? 'rgba(77, 232, 224, 0.2)'
-            : stability >= 0.35
-            ? 'rgba(255, 155, 56, 0.22)'
-            : 'rgba(255, 98, 89, 0.24)';
+        // Illuminated floor pool reactive to gyroscope stability & alignment
+        const lightColor = bothAligned
+          ? 'rgba(77, 232, 224, 0.28)'
+          : stability >= 0.65
+          ? 'rgba(77, 232, 224, 0.18)'
+          : stability >= 0.35
+          ? 'rgba(255, 155, 56, 0.22)'
+          : 'rgba(255, 98, 89, 0.24)';
 
         const lightPool = ctx.createRadialGradient(0, 0, g.radius * 0.2, 0, 0, g.radius * 1.7);
         lightPool.addColorStop(0, lightColor);
@@ -381,69 +388,93 @@
         ctx.strokeStyle = '#29303d';
         ctx.stroke();
 
-        // Brass floor bezel with calibration notches
+        // Brass floor bezel
         ctx.beginPath();
         ctx.arc(0, 0, g.radius + 3, 0, Math.PI * 2);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = isCranking ? THEME.brassHighlight : THEME.brassMid;
+        ctx.strokeStyle = bothAligned
+          ? THEME.aetherCyan
+          : isCranking
+          ? THEME.brassHighlight
+          : THEME.brassMid;
         ctx.stroke();
 
-        // Outer Gyroscope Ring (player-controlled momentum)
+        // Target alignment chevrons on fixed bezel (Primary Gyroscope)
+        if (isPrimary) {
+          this._drawTargetMarker(ctx, targetOuterRad, g.radius + 7, outerAligned, THEME.brassHighlight);
+          this._drawTargetMarker(ctx, targetInnerRad, g.radius * 0.66, innerAligned, THEME.copperBright);
+        }
+
+        // Outer Gyroscope Ring (Q/E independent rotation)
         ctx.save();
         ctx.rotate(ringOuterAngle);
-        ctx.strokeStyle = THEME.brassBright;
+        ctx.strokeStyle = isPrimary && outerAligned ? THEME.aetherCyan : THEME.brassBright;
         ctx.lineWidth = 6;
         ctx.beginPath();
         ctx.arc(0, 0, g.radius * 0.86, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Vernier spoke lugs on outer ring
-        ctx.fillStyle = THEME.brassHighlight;
-        for (let k = 0; k < 4; k += 1) {
-          const ka = (k * Math.PI) / 2;
-          ctx.beginPath();
-          ctx.arc(Math.cos(ka) * g.radius * 0.86, Math.sin(ka) * g.radius * 0.86, 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        // Outer ring alignment pointer lug at local 0 rad
+        ctx.fillStyle = isPrimary && outerAligned ? THEME.aetherCyan : THEME.brassHighlight;
+        ctx.beginPath();
+        ctx.arc(g.radius * 0.86, 0, 6.2, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
 
-        // Inner Counter-Rotating Gimbal Ring with precession tilt
+        // Inner Counter-Rotating Gimbal Ring (Z/C independent rotation)
         ctx.save();
         ctx.rotate(ringInnerAngle);
-        ctx.scale(1 - tilt * 0.45, 0.62 + Math.sin(ringInnerAngle * 0.8) * 0.12);
-        ctx.strokeStyle = THEME.copperBright;
+        ctx.scale(1, 1 - tilt * 0.35);
+        ctx.strokeStyle = isPrimary && innerAligned ? THEME.aetherCyan : THEME.copperBright;
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.arc(0, 0, g.radius * 0.64, 0, Math.PI * 2);
+        ctx.arc(0, 0, g.radius * 0.62, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Inner ring alignment pointer lug at local 0 rad
+        ctx.fillStyle = isPrimary && innerAligned ? THEME.aetherCyan : '#ffd7b5';
+        ctx.beginPath();
+        ctx.arc(g.radius * 0.62, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
 
-        // Interactive Momentum-Crank Arm & Handle on primary gyroscope
+        // Gyroscope Orientation Needle & Crank Arm
         if (isPrimary) {
+          // Orientation vector connected to combined ring rotation
+          ctx.save();
+          ctx.rotate(orientationRad);
+          ctx.strokeStyle = bothAligned ? THEME.aetherCyan : 'rgba(245, 214, 138, 0.75)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-g.radius * 0.32, 0);
+          ctx.lineTo(g.radius * 0.46, 0);
+          ctx.stroke();
+          ctx.fillStyle = bothAligned ? THEME.aetherCyan : THEME.amberGlow;
+          ctx.beginPath();
+          ctx.moveTo(g.radius * 0.5, 0);
+          ctx.lineTo(g.radius * 0.38, -5);
+          ctx.lineTo(g.radius * 0.38, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Crank handle
           ctx.save();
           ctx.rotate(crankA);
-          ctx.strokeStyle = isCranking ? THEME.aetherCyan : THEME.brassHighlight;
-          ctx.lineWidth = 4;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(g.radius * 0.56, 0);
-          ctx.stroke();
-
-          // Crank grip knob
           ctx.fillStyle = THEME.copperBright;
           ctx.strokeStyle = THEME.brassHighlight;
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(g.radius * 0.56, 0, 7.5, 0, Math.PI * 2);
+          ctx.arc(g.radius * 0.42, 0, 6, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
 
         // Central dynamo core
-        const coreR = g.radius * 0.24;
+        const coreR = g.radius * 0.22;
         const coreColor =
-          stability >= 0.65
+          bothAligned || stability >= 0.65
             ? g.accent || THEME.aetherCyan
             : stability >= 0.35
             ? THEME.amberGlow
@@ -461,85 +492,128 @@
       }
     }
 
+    _drawTargetMarker(ctx, angle, radius, isAligned, idleColor) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = isAligned ? THEME.aetherCyan : idleColor;
+      if (isAligned && this.glowScale > 0) {
+        ctx.shadowColor = THEME.aetherCyan;
+        ctx.shadowBlur = 10 * this.glowScale;
+      }
+      ctx.beginPath();
+      ctx.moveTo(radius + 6, -5);
+      ctx.lineTo(radius - 4, 0);
+      ctx.lineTo(radius + 6, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     _drawGyroHudDial(ctx, vw, vh, gyro) {
-      const cx = vw - 78;
-      const cy = vh - 76;
-      const r = 44;
+      const cx = vw - 86;
+      const cy = vh - 82;
+      const r = 46;
       const stability = gyro.stability;
-      const ringColor =
-        stability >= 0.65
-          ? THEME.aetherCyan
-          : stability >= 0.35
-          ? THEME.amberGlow
-          : '#ff6259';
+      const ringColor = gyro.bothAligned
+        ? THEME.aetherCyan
+        : stability >= 0.65
+        ? THEME.aetherCyan
+        : stability >= 0.35
+        ? THEME.amberGlow
+        : '#ff6259';
 
       ctx.save();
       ctx.translate(cx, cy);
 
       // Dial housing plate
-      ctx.fillStyle = 'rgba(12, 15, 21, 0.82)';
+      ctx.fillStyle = 'rgba(10, 13, 19, 0.86)';
       ctx.beginPath();
-      ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = gyro.isCranking ? THEME.brassHighlight : THEME.brassDark;
+      ctx.strokeStyle = gyro.bothAligned
+        ? THEME.aetherCyan
+        : gyro.isCranking
+        ? THEME.brassHighlight
+        : THEME.brassDark;
       ctx.stroke();
 
-      // Stability arc gauge
+      // Stability progress arc
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = ringColor;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, r + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * stability);
+      ctx.arc(0, 0, r + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * stability);
       ctx.stroke();
 
-      // Rotating outer ring miniature
+      // Target alignment notch markers
+      const tOuter = (gyro.targetOuterDeg * Math.PI) / 180;
+      const tInner = (gyro.targetInnerDeg * Math.PI) / 180;
+      this._drawTargetMarker(ctx, tOuter, r - 4, gyro.outerAligned, THEME.brassHighlight);
+      this._drawTargetMarker(ctx, tInner, r * 0.56, gyro.innerAligned, THEME.copperBright);
+
+      // Independent Outer Ring (Q/E)
       ctx.save();
       ctx.rotate(gyro.outerAngle);
-      ctx.strokeStyle = THEME.brassBright;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 6]);
+      ctx.strokeStyle = gyro.outerAligned ? THEME.aetherCyan : THEME.brassBright;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([13, 5]);
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.76, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
-
-      // Rotating inner ring miniature
-      ctx.save();
-      ctx.rotate(gyro.innerAngle);
-      ctx.scale(1, 0.65);
-      ctx.strokeStyle = THEME.copperBright;
-      ctx.lineWidth = 2.5;
+      ctx.setLineDash([]);
+      ctx.fillStyle = gyro.outerAligned ? THEME.aetherCyan : THEME.brassHighlight;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // Crank arm miniature
-      ctx.save();
-      ctx.rotate(gyro.crankAngle);
-      ctx.strokeStyle = THEME.brassHighlight;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(r * 0.42, 0);
-      ctx.stroke();
-      ctx.fillStyle = ringColor;
-      ctx.beginPath();
-      ctx.arc(r * 0.42, 0, 3.5, 0, Math.PI * 2);
+      ctx.arc(r * 0.76, 0, 3.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // Label
-      ctx.fillStyle = THEME.ivory;
+      // Independent Inner Ring (Z/C)
+      ctx.save();
+      ctx.rotate(gyro.innerAngle);
+      ctx.strokeStyle = gyro.innerAligned ? THEME.aetherCyan : THEME.copperBright;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = gyro.innerAligned ? THEME.aetherCyan : '#ffd7b5';
+      ctx.beginPath();
+      ctx.arc(r * 0.48, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Combined Orientation Needle
+      ctx.save();
+      ctx.rotate(gyro.orientationRad);
+      ctx.strokeStyle = gyro.bothAligned ? THEME.aetherCyan : THEME.ivory;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.34, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Center pivot
+      ctx.fillStyle = ringColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Angle & Alignment Status Caption
+      ctx.fillStyle = gyro.bothAligned ? THEME.aetherCyan : THEME.ivory;
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`Q/E ${gyro.stabilityPercent}%`, 0, r + 21);
+      const caption = gyro.bothAligned
+        ? 'ALIGNED 100%'
+        : `O:${String(gyro.outerDeg).padStart(3, '0')}° I:${String(gyro.innerDeg).padStart(3, '0')}°`;
+      ctx.fillText(caption, 0, r + 24);
 
       ctx.restore();
     }

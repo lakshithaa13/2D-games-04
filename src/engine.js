@@ -78,6 +78,7 @@
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
       this.lastReportedStability = -1;
+      this.lastReportedRingKey = '';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -169,8 +170,12 @@
         level.conveyors || [],
       ];
 
+      const target = level.gyroTarget || { outerDeg: 0, innerDeg: 90 };
+      this.gyroscope.setTargetOrientation(target.outerDeg, target.innerDeg);
       this.gyroscope.reset();
-      this.lastReportedStability = this.gyroscope.getStabilityPercent();
+      const gyroSnap = this.gyroscope.getStateSnapshot();
+      this.lastReportedStability = gyroSnap.stabilityPercent;
+      this.lastReportedRingKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -369,11 +374,31 @@
       if (gyroEvents.crankTicked) {
         this.audio?.playCrankTick();
       }
+      if (gyroEvents.justAligned) {
+        this.audio?.playAttune();
+        const primaryGyro = level.gyroscopes?.[0];
+        if (primaryGyro) {
+          this.shockwaves.push({
+            x: primaryGyro.x,
+            y: primaryGyro.y,
+            startRadius: primaryGyro.radius * 0.4,
+            endRadius: primaryGyro.radius * 1.4,
+            age: 0,
+            duration: 0.48,
+            color: THEME.aetherCyan,
+          });
+        }
+      }
       this.gyroscope.updatePlatforms(this.platforms, this.time, dt);
 
-      const stabilityPct = this.gyroscope.getStabilityPercent();
-      if (stabilityPct !== this.lastReportedStability) {
-        this.lastReportedStability = stabilityPct;
+      const gyroSnap = this.gyroscope.getStateSnapshot();
+      const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
+      if (
+        gyroSnap.stabilityPercent !== this.lastReportedStability ||
+        ringKey !== this.lastReportedRingKey
+      ) {
+        this.lastReportedStability = gyroSnap.stabilityPercent;
+        this.lastReportedRingKey = ringKey;
         this._emitHud();
       }
 

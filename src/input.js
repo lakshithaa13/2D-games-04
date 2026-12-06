@@ -100,24 +100,26 @@
     }
 
     /**
-     * Returns gyroscope outer crank input (-1 for Q, +1 for E).
+     * Returns gyroscope outer ring rotation input (-1 for Q/U, +1 for E/O).
+     * Isolated from player movement keys.
      * @returns {number}
      */
     getGyroCrankAxis() {
       let dir = 0;
-      if (this.keysDown.has('KeyQ')) dir -= 1;
-      if (this.keysDown.has('KeyE')) dir += 1;
+      if (this.keysDown.has('KeyQ') || this.keysDown.has('KeyU')) dir -= 1;
+      if (this.keysDown.has('KeyE') || this.keysDown.has('KeyO')) dir += 1;
       return dir;
     }
 
     /**
-     * Returns gyroscope inner ring trim input (-1 for Z, +1 for C).
+     * Returns gyroscope inner ring rotation input (-1 for Z/J, +1 for C/L).
+     * Isolated from player movement keys.
      * @returns {number}
      */
     getGyroTrimAxis() {
       let dir = 0;
-      if (this.keysDown.has('KeyZ')) dir -= 1;
-      if (this.keysDown.has('KeyC')) dir += 1;
+      if (this.keysDown.has('KeyZ') || this.keysDown.has('KeyJ')) dir -= 1;
+      if (this.keysDown.has('KeyC') || this.keysDown.has('KeyL')) dir += 1;
       return dir;
     }
 
