@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GYROFORGE — Clockwork &amp; Aether 2D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="forge-shell">
+    <!-- Decorative riveted corner brackets -->
+    <header class="forge-topbar" aria-label="Game header">
+      <div class="brand-lockup">
+        <span class="brand-gear" aria-hidden="true"></span>
+        <div class="brand-text">
+          <h1>GYROFORGE</h1>
+          <p class="subtitle">CLOCKWORK &amp; AETHER ENGINE</p>
+        </div>
+      </div>
+
+      <div class="hud-telemetry" role="status" aria-live="polite">
+        <div class="gauge-pill">
+          <span class="gauge-label">CHAMBER</span>
+          <span id="hud-level" class="gauge-value">01 / 05</span>
+        </div>
+        <div class="gauge-pill">
+          <span class="gauge-label">RESONANCE</span>
+          <span id="hud-nodes" class="gauge-value">0 / 3</span>
+        </div>
+        <div class="gauge-pill">
+          <span class="gauge-label">STATE</span>
+          <span id="hud-state" class="gauge-value">STANDBY</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-levels" class="brass-btn" type="button" title="Select Chamber (1-5)">
+          Chambers
+        </button>
+        <button id="btn-pause" class="brass-btn" type="button" title="Pause / Resume (P or Esc)">
+          Pause
+        </button>
+        <button id="btn-reset" class="brass-btn brass-btn--ember" type="button" title="Reset Chamber (R)">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <main class="viewport-frame">
+      <div class="rivet rivet--tl" aria-hidden="true"></div>
+      <div class="rivet rivet--tr" aria-hidden="true"></div>
+      <div class="rivet rivet--bl" aria-hidden="true"></div>
+      <div class="rivet rivet--br" aria-hidden="true"></div>
+
+      <div class="canvas-stage" id="canvas-stage">
+        <canvas id="game-canvas" width="1280" height="720" aria-label="GYROFORGE 2D Game Canvas"></canvas>
+
+        <!-- Title / Menu Overlay -->
+        <section id="overlay-menu" class="forge-overlay is-visible" aria-label="Main Menu">
+          <div class="overlay-plate">
+            <div class="plate-emblem" aria-hidden="true"></div>
+            <p class="plate-kicker">FOUNDATION BUILD &bull; 5 CHAMBERS</p>
+            <h2 class="plate-title">GYROFORGE</h2>
+            <p class="plate-desc">
+              Pilot the gyroscopic core through five clockwork chambers.
+              Attune every glowing Aether Node while navigating live brass gearworks.
+            </p>
+            <div class="overlay-actions">
+              <button id="btn-start" class="brass-btn brass-btn--primary" type="button">
+                Ignite Core
+              </button>
+              <button id="btn-open-select" class="brass-btn" type="button">
+                Select Chamber
+              </button>
+            </div>
+            <div class="controls-legend">
+              <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Propel</span>
+              <span><kbd>Space</kbd> Pulse Boost</span>
+              <span><kbd>P</kbd> Pause</span>
+              <span><kbd>R</kbd> Reset</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Select Overlay (Exactly 5 Levels) -->
+        <section id="overlay-levels" class="forge-overlay" aria-label="Chamber Selection" hidden>
+          <div class="overlay-plate overlay-plate--wide">
+            <p class="plate-kicker">SELECT CHAMBER</p>
+            <h2 class="plate-title">Five Forge Sectors</h2>
+            <div id="level-grid" class="level-grid" role="list"></div>
+            <div class="overlay-actions">
+              <button id="btn-close-select" class="brass-btn" type="button">
+                Back
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section id="overlay-pause" class="forge-overlay" aria-label="Paused" hidden>
+          <div class="overlay-plate">
+            <p class="plate-kicker">GYROSCOPIC LOCK</p>
+            <h2 class="plate-title">Engine Paused</h2>
+            <p class="plate-desc">Clockwork mechanisms held in suspension.</p>
+            <div class="overlay-actions">
+              <button id="btn-resume" class="brass-btn brass-btn--primary" type="button">
+                Resume
+              </button>
+              <button id="btn-pause-levels" class="brass-btn" type="button">
+                Chambers
+              </button>
+              <button id="btn-pause-menu" class="brass-btn" type="button">
+                Main Menu
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chamber Complete Overlay -->
+        <section id="overlay-complete" class="forge-overlay" aria-label="Chamber Attuned" hidden>
+          <div class="overlay-plate">
+            <p class="plate-kicker">RESONANCE ACHIEVED</p>
+            <h2 id="complete-title" class="plate-title">Chamber Attuned</h2>
+            <p id="complete-desc" class="plate-desc">All Aether Nodes synchronized.</p>
+            <div class="overlay-actions">
+              <button id="btn-next-level" class="brass-btn brass-btn--primary" type="button">
+                Next Chamber
+              </button>
+              <button id="btn-replay-level" class="brass-btn" type="button">
+                Replay
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="forge-footer">
+      <span id="footer-level-name">Chamber I &mdash; Ignition Foundry</span>
+      <span class="footer-hint">WASD / Arrows or Click-Hold to Thrust &bull; Space for Aether Surge &bull; Keys 1&ndash;5 Switch Chambers</span>
+    </footer>
+  </div>
+
+  <script defer src="src/config.js"></script>
+  <script defer src="src/input.js"></script>
+  <script defer src="src/levels.js"></script>
+  <script defer src="src/renderer.js"></script>
+  <script defer src="src/engine.js"></script>
+  <script defer src="main.js"></script>
+</body>
+</html>
