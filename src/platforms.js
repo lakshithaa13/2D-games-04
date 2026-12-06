@@ -42,9 +42,10 @@
      * @param {Object} player
      * @param {number} time
      * @param {number} dt
+     * @param {number} [windForce=0]
      * @returns {{ maxAbsTiltDeg: number, dominantTiltDeg: number, unstableCount: number, status: string }}
      */
-    update(platforms, gyroSnapshot, player, time, dt) {
+    update(platforms, gyroSnapshot, player, time, dt, windForce = 0) {
       if (!platforms || dt <= 0) {
         return {
           maxAbsTiltDeg: 0,
@@ -99,7 +100,10 @@
         const gimbalTorque =
           (outerVel * 0.14 - innerVel * 0.11) * (0.3 + instability * 0.7);
 
-        // 3. Ambient instability drift when gyroscope stability falls below 65%
+        // 3. Aerodynamic wind pressure torque on platform deck
+        const windTorque = windForce * (1.15 + instability * 1.65);
+
+        // 4. Ambient instability drift when gyroscope stability falls below 65%
         const driftTorque =
           stability < 0.65
             ? Math.sin(time * (2.1 + instability * 2.6) + i * 1.85) *
@@ -107,14 +111,19 @@
               4.4
             : 0;
 
-        // 4. Restoring spring & viscous rotational damping (strong smooth recovery when aligned/stable)
+        // 5. Restoring spring & viscous rotational damping (strong smooth recovery when aligned/stable)
         const stiffness = (bothAligned ? 28.0 : 5.5 + stability * 20.0);
         const damping = 3.8 + stability * 3.2;
         const restoringTorque = -plat.tiltAngle * stiffness;
         const dampingTorque = -plat.tiltVelocity * damping;
 
         const netTorque =
-          gravityTorque + gimbalTorque + driftTorque + restoringTorque + dampingTorque;
+          gravityTorque +
+          gimbalTorque +
+          windTorque +
+          driftTorque +
+          restoringTorque +
+          dampingTorque;
         const angularAccel = netTorque / plat.tiltInertia;
 
         plat.tiltVelocity += angularAccel * dt;

@@ -119,6 +119,10 @@
 
       this._drawLightingAndVignette(ctx, vw, vh, scene.level, scene.time, isMenuBackdrop);
 
+      if (!isMenuBackdrop && scene.wind) {
+        this._drawWindOverlay(ctx, vw, vh, scene.wind, scene.time);
+      }
+
       if (!isMenuBackdrop && scene.gyro) {
         this._drawGyroHudDial(ctx, vw, vh, scene.gyro);
       }
@@ -1261,20 +1265,64 @@
       }
     }
 
+    _drawWindOverlay(ctx, vw, vh, wind, time) {
+      const strength = Math.min(1, Math.abs(wind.signedForce));
+      if (strength < 0.08) return;
+
+      const dir = wind.signedForce >= 0 ? 1 : -1;
+      const ribbonCount = 5;
+      const speed = (140 + strength * 340) * dir;
+
+      ctx.save();
+      for (let i = 0; i < ribbonCount; i += 1) {
+        const baseY = 110 + i * 125;
+        const travel = ((time * speed + i * 260) % (vw + 320) + (vw + 320)) % (vw + 320) - 160;
+        const len = 110 + strength * 130;
+
+        const grad = ctx.createLinearGradient(travel - len * 0.5, baseY, travel + len * 0.5, baseY);
+        grad.addColorStop(0, 'rgba(77, 232, 224, 0)');
+        grad.addColorStop(0.5, `rgba(180, 235, 235, ${0.06 + strength * 0.14})`);
+        grad.addColorStop(1, 'rgba(77, 232, 224, 0)');
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.6 + strength * 1.4;
+        ctx.beginPath();
+        for (let s = 0; s <= 12; s += 1) {
+          const t = s / 12;
+          const sx = travel - len * 0.5 + t * len;
+          const sy = baseY + Math.sin(t * Math.PI * 2 + time * 4 + i) * (5 + strength * 6);
+          if (s === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     _drawParticles(ctx, particles) {
       for (const pt of particles) {
         const t = pt.life / pt.maxLife;
         const alpha = Math.max(0, 1 - t);
         ctx.save();
         ctx.globalAlpha = alpha * pt.alpha;
-        ctx.fillStyle = pt.color;
-        if (pt.glow && this.glowScale > 0) {
-          ctx.shadowColor = pt.color;
-          ctx.shadowBlur = 10 * this.glowScale;
+        if (pt.streak) {
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = pt.size;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+          ctx.lineTo(pt.x - pt.vx * 0.045, pt.y - pt.vy * 0.045);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = pt.color;
+          if (pt.glow && this.glowScale > 0) {
+            ctx.shadowColor = pt.color;
+            ctx.shadowBlur = 10 * this.glowScale;
+          }
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size * (pt.grow ? 1 + t * 1.4 : 1 - t * 0.35), 0, Math.PI * 2);
+          ctx.fill();
         }
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size * (pt.grow ? 1 + t * 1.4 : 1 - t * 0.35), 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
       }
     }

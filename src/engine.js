@@ -14,6 +14,7 @@
     CollisionSystem,
     GyroscopeMechanism,
     PlatformBalancer,
+    WindSystem,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -75,6 +76,7 @@
 
       this.steamTimer = 0;
       this.emberTimer = 0;
+      this.windParticleTimer = 0;
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
@@ -82,6 +84,7 @@
       this.lastReportedStability = -1;
       this.lastReportedRingKey = '';
       this.lastReportedTiltKey = '';
+      this.lastReportedWindKey = '';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -92,6 +95,7 @@
       this.collision = new CollisionSystem();
       this.gyroscope = new GyroscopeMechanism();
       this.platformBalancer = new PlatformBalancer();
+      this.wind = new WindSystem();
       this.platformBalance = {
         maxAbsTiltDeg: 0,
         dominantTiltDeg: 0,
@@ -178,7 +182,10 @@
       const target = level.gyroTarget || { outerDeg: 0, innerDeg: 90 };
       this.gyroscope.setTargetOrientation(target.outerDeg, target.innerDeg);
       this.gyroscope.reset();
+      this.wind.reset(level.windMaxStrength || 0.65);
+
       const gyroSnap = this.gyroscope.getStateSnapshot();
+      const windSnap = this.wind.getSnapshot();
       this.lastReportedStability = gyroSnap.stabilityPercent;
       this.lastReportedRingKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
       this.platformBalance = {
@@ -188,6 +195,7 @@
         status: 'BALANCED',
       };
       this.lastReportedTiltKey = '0/BALANCED';
+      this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}`;
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -198,6 +206,7 @@
       this.shockwaves = [];
       this.steamTimer = 0;
       this.emberTimer = 0;
+      this.windParticleTimer = 0;
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
@@ -377,15 +386,19 @@
       this._updateShockwaves(dt);
 
       if (this.state !== GAME_STATES.PLAYING) {
-        this.gyroscope.update(0, 0, dt * 0.35);
+        this.gyroscope.update(0, 0, dt * 0.35, 0);
         this.player.animState = 'idle';
         this.camera.update(this.player.x, this.player.y, dt);
         return;
       }
 
+      this.wind.update(dt);
+      const windSnap = this.wind.getSnapshot();
+      this._updateWindParticles(level, windSnap, dt);
+
       const crankInput = this.input.getGyroCrankAxis();
       const trimInput = this.input.getGyroTrimAxis();
-      const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt);
+      const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt, windSnap.signedForce);
       if (gyroEvents.crankTicked) {
         this.audio?.playCrankTick();
       }
@@ -410,7 +423,8 @@
         gyroSnap,
         this.player,
         this.time,
-        dt
+        dt,
+        windSnap.signedForce
       );
 
       // Emit warning sparks from unstable platforms
@@ -430,23 +444,26 @@
 
       const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
       const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
+      const windKey = `${windSnap.dirSign}/${windSnap.percent}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
         ringKey !== this.lastReportedRingKey ||
-        tiltKey !== this.lastReportedTiltKey
+        tiltKey !== this.lastReportedTiltKey ||
+        windKey !== this.lastReportedWindKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
         this.lastReportedTiltKey = tiltKey;
+        this.lastReportedWindKey = windKey;
         this._emitHud();
       }
 
-      this._updatePlayer(level, dt);
+      this._updatePlayer(level, dt, windSnap.signedForce);
       this.camera.update(this.player.x, this.player.y, dt);
       this._checkNodes();
     }
 
-    _updatePlayer(level, dt) {
+    _updatePlayer(level, dt, windForce = 0) {
       const cfg = GAME_CONFIG.player;
       const player = this.player;
       const halfH = player.height * 0.5;
@@ -524,8 +541,11 @@
         player.vy += cfg.gravity * (1 / cfg.jumpCutMultiplier - 1) * dt;
       }
 
-      // Gravity
+      // Gravity & gentle aerodynamic wind drift when airborne
       player.vy = Math.min(cfg.maxFallSpeed, player.vy + cfg.gravity * dt);
+      if (!player.onGround && Math.abs(windForce) > 0.08) {
+        player.vx += windForce * 115 * dt;
+      }
 
       if (this.clangCooldown > 0) {
         this.clangCooldown = Math.max(0, this.clangCooldown - dt);
@@ -695,6 +715,37 @@
       }
     }
 
+    _updateWindParticles(level, windSnap, dt) {
+      if (this.settings.steamFx === 'off') return;
+      const strength = Math.abs(windSnap.signedForce);
+      if (strength < 0.12) return;
+
+      const rateMult = this.settings.steamFx === 'reduced' ? 2.4 : 1;
+      const interval = Math.max(0.035, (0.14 - strength * 0.09) * rateMult);
+      this.windParticleTimer += dt;
+      if (this.windParticleTimer < interval) return;
+      this.windParticleTimer = 0;
+
+      const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
+      const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
+      const dir = windSnap.signedForce >= 0 ? 1 : -1;
+      const speed = (320 + strength * 460) * dir;
+
+      this._spawnParticle({
+        x: dir > 0 ? Math.max(40, this.camera.x - 20) : Math.min(worldW - 40, this.camera.x + GAME_CONFIG.logicalWidth + 20),
+        y: 80 + Math.random() * (worldH - 160),
+        vx: speed,
+        vy: (Math.random() - 0.5) * 24,
+        size: 1.5 + strength * 1.2,
+        maxLife: 0.9 + Math.random() * 0.6,
+        color: strength >= 0.6 ? 'rgba(245, 214, 138, 0.78)' : 'rgba(140, 232, 232, 0.72)',
+        alpha: 0.38 + strength * 0.32,
+        glow: false,
+        grow: false,
+        streak: true,
+      });
+    }
+
     _updateSteamVents(level, dt) {
       if (this.settings.steamFx === 'off') return;
       const rateMultiplier = this.settings.steamFx === 'reduced' ? 2.2 : 1;
@@ -818,6 +869,7 @@
         movingGears: this.movingGears,
         platforms: this.platforms,
         gyro: this.gyroscope.getStateSnapshot(),
+        wind: this.wind.getSnapshot(),
         nodes: this.nodes,
         particles: this.particles,
         shockwaves: this.shockwaves,
@@ -839,6 +891,7 @@
         settings: { ...this.settings },
         gyro: this.gyroscope.getStateSnapshot(),
         platformBalance: { ...this.platformBalance },
+        wind: this.wind.getSnapshot(),
       };
     }
 

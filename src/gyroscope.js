@@ -68,35 +68,40 @@
 
     /**
      * Updates independent outer & inner gimbal ring rotation, momentum,
-     * gradual deceleration, gyroscope orientation, alignment, and stability.
+     * gradual deceleration, wind torque, gyroscope orientation, alignment, and stability.
      *
      * @param {number} outerInput -1 (Q/U), 0, or +1 (E/O)
      * @param {number} innerInput -1 (Z/J), 0, or +1 (C/L)
      * @param {number} dt
+     * @param {number} [windForce=0] Signed wind force in [-1, +1]
      * @returns {{ crankTicked: boolean, justAligned: boolean }}
      */
-    update(outerInput, innerInput, dt) {
+    update(outerInput, innerInput, dt, windForce = 0) {
       this.isCranking = outerInput !== 0 || innerInput !== 0;
 
-      // Independent momentum-based rotation & gradual deceleration for Outer Ring
-      const outerNetTorque = outerInput * this.outerTorque - this.outerVelocity * this.outerDrag;
+      // Independent momentum-based rotation, gradual deceleration & aerodynamic wind torque
+      const outerWindTorque = windForce * 1.45;
+      const outerNetTorque =
+        outerInput * this.outerTorque + outerWindTorque - this.outerVelocity * this.outerDrag;
       const outerAccel = outerNetTorque / this.outerInertia;
       this.outerVelocity = Math.max(
         -this.maxAngularVelocity,
         Math.min(this.maxAngularVelocity, this.outerVelocity + outerAccel * dt)
       );
-      if (outerInput === 0 && Math.abs(this.outerVelocity) < 0.01) {
+      if (outerInput === 0 && Math.abs(windForce) < 0.05 && Math.abs(this.outerVelocity) < 0.01) {
         this.outerVelocity = 0;
       }
 
-      // Independent momentum-based rotation & gradual deceleration for Inner Ring
-      const innerNetTorque = innerInput * this.innerTorque - this.innerVelocity * this.innerDrag;
+      // Independent momentum-based rotation, gradual deceleration & cross-baffle wind torque
+      const innerWindTorque = -windForce * 0.85;
+      const innerNetTorque =
+        innerInput * this.innerTorque + innerWindTorque - this.innerVelocity * this.innerDrag;
       const innerAccel = innerNetTorque / this.innerInertia;
       this.innerVelocity = Math.max(
         -this.maxAngularVelocity,
         Math.min(this.maxAngularVelocity, this.innerVelocity + innerAccel * dt)
       );
-      if (innerInput === 0 && Math.abs(this.innerVelocity) < 0.01) {
+      if (innerInput === 0 && Math.abs(windForce) < 0.05 && Math.abs(this.innerVelocity) < 0.01) {
         this.innerVelocity = 0;
       }
 

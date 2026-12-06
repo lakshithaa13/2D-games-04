@@ -21,6 +21,7 @@
       worldHeight: WORLD_H,
       accentColor: '#ff9b36',
       glowColor: 'rgba(255, 155, 54, 0.17)',
+      windMaxStrength: 0.55,
       gyroTarget: { outerDeg: 0, innerDeg: 90 },
       spawn: { x: 180, y: 825 },
       gears: [
@@ -72,6 +73,7 @@
       worldHeight: WORLD_H,
       accentColor: '#dbb05c',
       glowColor: 'rgba(219, 176, 92, 0.17)',
+      windMaxStrength: 0.68,
       gyroTarget: { outerDeg: 45, innerDeg: 315 },
       spawn: { x: 200, y: 825 },
       gears: [
@@ -126,6 +128,7 @@
       worldHeight: WORLD_H,
       accentColor: '#4de8e0',
       glowColor: 'rgba(77, 232, 224, 0.17)',
+      windMaxStrength: 0.78,
       gyroTarget: { outerDeg: 90, innerDeg: 270 },
       spawn: { x: 800, y: 825 },
       gears: [
@@ -184,6 +187,7 @@
       worldHeight: WORLD_H,
       accentColor: '#e87846',
       glowColor: 'rgba(232, 120, 70, 0.18)',
+      windMaxStrength: 0.88,
       gyroTarget: { outerDeg: 135, innerDeg: 45 },
       spawn: { x: 160, y: 825 },
       gears: [
@@ -241,6 +245,7 @@
       worldHeight: WORLD_H,
       accentColor: '#7cf5ea',
       glowColor: 'rgba(124, 245, 234, 0.18)',
+      windMaxStrength: 0.96,
       gyroTarget: { outerDeg: 180, innerDeg: 0 },
       spawn: { x: 800, y: 825 },
       gears: [

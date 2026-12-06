@@ -32,6 +32,7 @@
       hudStability: document.getElementById('hud-stability'),
       hudRings: document.getElementById('hud-rings'),
       hudTilt: document.getElementById('hud-tilt'),
+      hudWind: document.getElementById('hud-wind'),
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
@@ -208,6 +209,20 @@
           dom.hudTilt.classList.add('is-caution');
         } else {
           dom.hudTilt.classList.add('is-unstable');
+        }
+      }
+      if (dom.hudWind && snapshot.wind) {
+        const w = snapshot.wind;
+        const arrow = w.dirSign > 0 ? '→' : w.dirSign < 0 ? '←' : '•';
+        const pct = String(w.percent).padStart(2, '0');
+        dom.hudWind.textContent = `${arrow} ${pct}%`;
+        dom.hudWind.classList.remove('is-stable', 'is-caution', 'is-unstable');
+        if (w.percent >= 60) {
+          dom.hudWind.classList.add('is-unstable');
+        } else if (w.percent >= 25) {
+          dom.hudWind.classList.add('is-caution');
+        } else {
+          dom.hudWind.classList.add('is-stable');
         }
       }
       if (dom.hudState) {
