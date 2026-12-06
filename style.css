@@ -851,6 +851,17 @@ kbd {
   box-shadow: var(--glow-aether);
 }
 
+.brass-range {
+  width: 126px;
+  accent-color: var(--aether-cyan);
+  cursor: pointer;
+}
+
+.brass-btn.is-muted {
+  border-color: #6a342a;
+  color: #ff8c7a;
+}
+
 /* Footer */
 .forge-footer {
   display: flex;

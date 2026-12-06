@@ -70,6 +70,9 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="btn-mute" class="brass-btn" type="button" title="Mute / Unmute Audio (M)">
+          Audio: ON
+        </button>
         <button id="btn-levels" class="brass-btn" type="button" title="Select Chamber (1-5)">
           Chambers
         </button>
@@ -208,11 +211,37 @@
               <div class="setting-row">
                 <div class="setting-meta">
                   <span class="setting-name">Clockwork Audio</span>
-                  <span class="setting-help">Synthesized mechanical clicks &amp; chimes</span>
+                  <span class="setting-help">Master toggle for mechanical SFX &amp; audio</span>
                 </div>
                 <button id="setting-sound" class="brass-toggle" type="button" aria-pressed="true">
                   Enabled
                 </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Ambient Soundtrack</span>
+                  <span class="setting-help">Synthesized clockwork &amp; boiler ambient score</span>
+                </div>
+                <button id="setting-music" class="brass-toggle" type="button" aria-pressed="true">
+                  Enabled
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">SFX Volume</span>
+                  <span class="setting-help">Master mechanical sound effect intensity</span>
+                </div>
+                <input id="setting-sfx-vol" class="brass-range" type="range" min="0" max="100" value="80" aria-label="SFX Volume" />
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Music Volume</span>
+                  <span class="setting-help">Background score loudness relative to SFX</span>
+                </div>
+                <input id="setting-music-vol" class="brass-range" type="range" min="0" max="100" value="45" aria-label="Music Volume" />
               </div>
             </div>
 

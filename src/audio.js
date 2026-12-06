@@ -9,28 +9,176 @@
   class SoundManager {
     constructor(enabled = true) {
       this.enabled = enabled;
+      this.musicEnabled = true;
+      this.sfxVolume = 0.8;
+      this.musicVolume = 0.45;
       this.ctx = null;
+      this.sfxGain = null;
+      this.musicGain = null;
+      this.musicTimer = null;
+      this.musicStep = 0;
+      this.musicDucked = false;
     }
 
     setEnabled(enabled) {
       this.enabled = Boolean(enabled);
+      this._syncGains();
+      if (!this.enabled) {
+        this.stopMusic();
+      }
     }
 
-    _ensureContext() {
-      if (!this.enabled) return null;
+    setMusicEnabled(enabled) {
+      this.musicEnabled = Boolean(enabled);
+      this._syncGains();
+      if (!this.musicEnabled) {
+        this.stopMusic();
+      } else if (this.enabled && this.ctx) {
+        this.startMusic();
+      }
+    }
+
+    setSfxVolume(volume) {
+      this.sfxVolume = Math.max(0, Math.min(1, Number(volume) || 0));
+      this._syncGains();
+    }
+
+    setMusicVolume(volume) {
+      this.musicVolume = Math.max(0, Math.min(1, Number(volume) || 0));
+      this._syncGains();
+    }
+
+    setMusicDucked(ducked) {
+      this.musicDucked = Boolean(ducked);
+      this._syncGains();
+    }
+
+    _syncGains() {
+      if (!this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        if (this.sfxGain) {
+          const targetSfx = this.enabled ? this.sfxVolume : 0;
+          this.sfxGain.gain.setTargetAtTime(targetSfx, now, 0.03);
+        }
+        if (this.musicGain) {
+          const duck = this.musicDucked ? 0.35 : 1;
+          const targetMusic =
+            this.enabled && this.musicEnabled
+              ? this.musicVolume * this.sfxVolume * duck
+              : 0;
+          this.musicGain.gain.setTargetAtTime(targetMusic, now, 0.08);
+        }
+      } catch {
+        // Ignore gain scheduling errors
+      }
+    }
+
+    _ensureContext(allowWhenMuted = false) {
+      if (!this.enabled && !allowWhenMuted) return null;
       const AudioCtx = global.AudioContext || global.webkitAudioContext;
       if (!AudioCtx) return null;
       try {
         if (!this.ctx) {
           this.ctx = new AudioCtx();
+          this.sfxGain = this.ctx.createGain();
+          this.musicGain = this.ctx.createGain();
+          this.sfxGain.connect(this.ctx.destination);
+          this.musicGain.connect(this.ctx.destination);
+          this._syncGains();
         }
         if (this.ctx.state === 'suspended') {
           this.ctx.resume().catch(() => {});
         }
-        return this.ctx;
+        if (this.enabled && this.musicEnabled && !this.musicTimer) {
+          this.startMusic();
+        }
+        return this.enabled ? this.ctx : null;
       } catch {
         return null;
       }
+    }
+
+    _getSfxDest() {
+      return this.sfxGain || this.ctx?.destination;
+    }
+
+    startMusic() {
+      if (!this.enabled || !this.musicEnabled) return;
+      const ctx = this._ensureContext(true);
+      if (!ctx || !this.musicGain) return;
+      if (this.musicTimer !== null) return;
+
+      // Procedural dark steampunk clockwork ambient loop (zero external audio files)
+      const scale = [110, 130.81, 146.83, 164.81, 196, 220, 261.63, 293.66];
+      const pattern = [0, 3, 4, 2, 0, 5, 4, 3];
+
+      const scheduleStep = () => {
+        if (!this.enabled || !this.musicEnabled || !this.ctx || !this.musicGain) return;
+        if (this.ctx.state === 'suspended') return;
+        try {
+          const now = this.ctx.currentTime;
+          const step = this.musicStep % 16;
+          this.musicStep += 1;
+
+          // Clockwork escapement tick every step
+          const tickOsc = this.ctx.createOscillator();
+          const tickGain = this.ctx.createGain();
+          tickOsc.type = 'triangle';
+          tickOsc.frequency.setValueAtTime(step % 4 === 0 ? 920 : 680, now);
+          tickOsc.frequency.exponentialRampToValueAtTime(220, now + 0.025);
+          tickGain.gain.setValueAtTime(step % 4 === 0 ? 0.028 : 0.015, now);
+          tickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.032);
+          tickOsc.connect(tickGain);
+          tickGain.connect(this.musicGain);
+          tickOsc.start(now);
+          tickOsc.stop(now + 0.036);
+
+          // Warm Dorian harmonic pulse every 2 steps
+          if (step % 2 === 0) {
+            const noteFreq = scale[pattern[(step / 2) % pattern.length]];
+            const padOsc = this.ctx.createOscillator();
+            const padGain = this.ctx.createGain();
+            padOsc.type = 'sine';
+            padOsc.frequency.setValueAtTime(noteFreq, now);
+            padGain.gain.setValueAtTime(0.001, now);
+            padGain.gain.linearRampToValueAtTime(0.042, now + 0.14);
+            padGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+            padOsc.connect(padGain);
+            padGain.connect(this.musicGain);
+            padOsc.start(now);
+            padOsc.stop(now + 0.88);
+          }
+
+          // Deep forge boiler sub-drone every 8 steps
+          if (step % 8 === 0) {
+            const bassOsc = this.ctx.createOscillator();
+            const bassGain = this.ctx.createGain();
+            bassOsc.type = 'triangle';
+            bassOsc.frequency.setValueAtTime(step === 0 ? 55 : 65.41, now);
+            bassGain.gain.setValueAtTime(0.001, now);
+            bassGain.gain.linearRampToValueAtTime(0.055, now + 0.35);
+            bassGain.gain.exponentialRampToValueAtTime(0.001, now + 3.1);
+            bassOsc.connect(bassGain);
+            bassGain.connect(this.musicGain);
+            bassOsc.start(now);
+            bassOsc.stop(now + 3.15);
+          }
+        } catch {
+          // Ignore transient Web Audio errors
+        }
+      };
+
+      scheduleStep();
+      this.musicTimer = global.setInterval(scheduleStep, 420);
+    }
+
+    stopMusic() {
+      if (this.musicTimer !== null) {
+        global.clearInterval(this.musicTimer);
+        this.musicTimer = null;
+      }
+      this._syncGains();
     }
 
     playClick() {
@@ -48,7 +196,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.065);
       } catch {
@@ -71,7 +219,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.24);
       } catch {
@@ -94,7 +242,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.18);
       } catch {
@@ -117,7 +265,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.14);
       } catch {
@@ -141,7 +289,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.11);
       } catch {
@@ -165,7 +313,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.13);
       } catch {
@@ -188,7 +336,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.045);
       } catch {
@@ -211,7 +359,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.32);
       } catch {
@@ -241,7 +389,7 @@
 
         osc1.connect(gain);
         osc2.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
 
         osc1.start(now);
         osc2.start(now + 0.06);
@@ -267,7 +415,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.055);
       } catch {
@@ -290,7 +438,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.23);
       } catch {
@@ -320,7 +468,7 @@
 
         osc1.connect(gain);
         osc2.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
 
         osc1.start(now);
         osc2.start(now);
@@ -346,7 +494,7 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._getSfxDest());
         osc.start(now);
         osc.stop(now + 0.25);
       } catch {
@@ -371,12 +519,101 @@
           gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
 
           osc.connect(gain);
-          gain.connect(ctx.destination);
+          gain.connect(this._getSfxDest());
           osc.start(start);
           osc.stop(start + 0.44);
         });
       } catch {
         // Ignore audio errors on restricted devices
+      }
+    }
+
+    playGearMesh(intensity = 0.5) {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(280 + intensity * 140, now);
+        osc.frequency.exponentialRampToValueAtTime(115, now + 0.055);
+        gain.gain.setValueAtTime(0.028 + intensity * 0.02, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this._getSfxDest());
+        osc.start(now);
+        osc.stop(now + 0.065);
+      } catch {
+        // Ignore audio errors
+      }
+    }
+
+    playGyroHum(speedRatio = 0.5) {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        const base = 175 + Math.min(1, speedRatio) * 95;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.18, now + 0.09);
+        gain.gain.setValueAtTime(0.022, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(this._getSfxDest());
+        osc.start(now);
+        osc.stop(now + 0.12);
+      } catch {
+        // Ignore audio errors
+      }
+    }
+
+    playConveyorHum(dirSign = 1) {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const f1 = dirSign >= 0 ? 140 : 120;
+        const f2 = dirSign >= 0 ? 170 : 95;
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(f2, now + 0.07);
+        gain.gain.setValueAtTime(0.022, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.connect(gain);
+        gain.connect(this._getSfxDest());
+        osc.start(now);
+        osc.stop(now + 0.085);
+      } catch {
+        // Ignore audio errors
+      }
+    }
+
+    playBalanceSuccess() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        [523.25, 659.25].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const t = now + idx * 0.055;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(0.045, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          osc.connect(gain);
+          gain.connect(this._getSfxDest());
+          osc.start(t);
+          osc.stop(t + 0.2);
+        });
+      } catch {
+        // Ignore audio errors
       }
     }
   }

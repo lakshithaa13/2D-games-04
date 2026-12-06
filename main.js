@@ -50,10 +50,14 @@
       completeStats: document.getElementById('complete-stats'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnPause: document.getElementById('btn-pause'),
+      btnMute: document.getElementById('btn-mute'),
       settingSteam: document.getElementById('setting-steam'),
       settingGlow: document.getElementById('setting-glow'),
       settingPointer: document.getElementById('setting-pointer'),
       settingSound: document.getElementById('setting-sound'),
+      settingMusic: document.getElementById('setting-music'),
+      settingSfxVol: document.getElementById('setting-sfx-vol'),
+      settingMusicVol: document.getElementById('setting-music-vol'),
       overlays: {
         [GAME_STATES.MENU]: document.getElementById('overlay-menu'),
         [GAME_STATES.LEVEL_SELECT]: document.getElementById('overlay-levels'),
@@ -140,6 +144,22 @@
         dom.settingSound.setAttribute('aria-pressed', String(enabled));
         dom.settingSound.textContent = enabled ? 'Enabled' : 'Muted';
       }
+      if (dom.settingMusic) {
+        const enabled = Boolean(settings.musicEnabled);
+        dom.settingMusic.setAttribute('aria-pressed', String(enabled));
+        dom.settingMusic.textContent = enabled ? 'Enabled' : 'Muted';
+      }
+      if (dom.settingSfxVol instanceof HTMLInputElement) {
+        dom.settingSfxVol.value = String(Math.round((settings.sfxVolume ?? 0.8) * 100));
+      }
+      if (dom.settingMusicVol instanceof HTMLInputElement) {
+        dom.settingMusicVol.value = String(Math.round((settings.musicVolume ?? 0.45) * 100));
+      }
+      if (dom.btnMute) {
+        const enabled = Boolean(settings.soundEnabled);
+        dom.btnMute.textContent = enabled ? 'Audio: ON' : 'Muted';
+        dom.btnMute.classList.toggle('is-muted', !enabled);
+      }
     }
 
     function syncOverlays(snapshot) {
@@ -159,6 +179,11 @@
 
       if (snapshot.state === GAME_STATES.SETTINGS) {
         syncSettingsControls(snapshot.settings);
+      }
+      if (snapshot.settings && dom.btnMute) {
+        const enabled = Boolean(snapshot.settings.soundEnabled);
+        dom.btnMute.textContent = enabled ? 'Audio: ON' : 'Muted';
+        dom.btnMute.classList.toggle('is-muted', !enabled);
       }
 
       if (snapshot.state === GAME_STATES.LEVEL_COMPLETE) {
@@ -435,6 +460,13 @@
     bindClick('btn-exit', () => engine.exitSession());
 
     // Header Actions
+    bindClick('btn-mute', () => {
+      const nextSound = !engine.settings.soundEnabled;
+      engine.updateSettings({ soundEnabled: nextSound });
+      if (nextSound) {
+        audio.playClick();
+      }
+    });
     bindClick('btn-levels', () => engine.setState(GAME_STATES.LEVEL_SELECT));
     bindClick('btn-pause', () => {
       if (engine.state === GAME_STATES.PLAYING || engine.state === GAME_STATES.PAUSED) {
@@ -469,6 +501,20 @@
       if (nextSound) {
         audio.playClick();
       }
+    });
+
+    bindClick('setting-music', () => {
+      engine.updateSettings({ musicEnabled: !engine.settings.musicEnabled });
+    });
+
+    dom.settingSfxVol?.addEventListener('input', (e) => {
+      const val = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+      engine.updateSettings({ sfxVolume: val });
+    });
+
+    dom.settingMusicVol?.addEventListener('input', (e) => {
+      const val = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+      engine.updateSettings({ musicVolume: val });
     });
 
     bindClick('btn-reset-settings', () => engine.resetSettings());

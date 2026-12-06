@@ -76,6 +76,9 @@
     glowQuality: 'high', // 'high' | 'standard'
     pointerControl: true,
     soundEnabled: true,
+    musicEnabled: true,
+    sfxVolume: 0.8,
+    musicVolume: 0.45,
   });
 
   GYROFORGE.GAME_STATES = GAME_STATES;

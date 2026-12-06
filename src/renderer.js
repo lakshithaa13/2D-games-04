@@ -113,7 +113,13 @@
         this._drawConduits(ctx, scene.nodes, scene.time);
         this._drawGears(ctx, scene.gears, 'mid');
         this._drawArenaFrame(ctx, ww, wh, scene.level);
-        this._drawPlatforms(ctx, platforms, scene.level.accentColor, scene.time);
+        this._drawPlatforms(
+          ctx,
+          platforms,
+          scene.level.accentColor,
+          scene.time,
+          scene.balancePulse || 0
+        );
         this._drawPillars(ctx, scene.level.pillars || []);
         this._drawMovingGears(ctx, scene.movingGears || [], scene.time);
         this._drawHazards(ctx, scene.hazards || [], scene.time);
@@ -142,6 +148,12 @@
         ctx.lineWidth = 18;
         ctx.strokeRect(0, 0, vw, vh);
         ctx.restore();
+      } else if (!isMenuBackdrop && scene.balancePulse > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(77, 232, 224, ${Math.min(0.45, scene.balancePulse * 0.6)})`;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(0, 0, vw, vh);
+        ctx.restore();
       }
 
       if (!isMenuBackdrop && scene.gyro) {
@@ -152,6 +164,41 @@
         this._drawObjectivePanel(ctx, scene.level, scene.objectives, scene.time);
       }
 
+      if (scene.transition?.active) {
+        this._drawLevelTransition(ctx, vw, vh, scene.transition);
+      }
+
+      ctx.restore();
+    }
+
+    _drawLevelTransition(ctx, vw, vh, transition) {
+      const t = Math.max(0, Math.min(1, transition.age / Math.max(0.1, transition.duration)));
+      const fade = Math.pow(1 - t, 1.35);
+
+      ctx.save();
+      ctx.fillStyle = `rgba(7, 9, 13, ${0.88 * fade})`;
+      ctx.fillRect(0, 0, vw, vh);
+
+      const lineW = 420 * Math.min(1, t * 2.2);
+      ctx.strokeStyle = `rgba(219, 176, 92, ${fade})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(vw * 0.5 - lineW * 0.5, vh * 0.5 + 8);
+      ctx.lineTo(vw * 0.5 + lineW * 0.5, vh * 0.5 + 8);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = `rgba(77, 232, 224, ${fade})`;
+      ctx.font = 'bold 12px Consolas, monospace';
+      const kicker = transition.label
+        ? `CHAMBER ${transition.roman} • ${transition.label}`
+        : `CHAMBER ${transition.roman}`;
+      ctx.fillText(kicker, vw * 0.5, vh * 0.5 - 26);
+
+      ctx.fillStyle = `rgba(246, 216, 140, ${fade})`;
+      ctx.font = 'bold 28px Georgia, serif';
+      ctx.fillText(transition.name.toUpperCase(), vw * 0.5, vh * 0.5 - 6);
       ctx.restore();
     }
 
@@ -1579,7 +1626,7 @@
       ctx.restore();
     }
 
-    _drawPlatforms(ctx, platforms, accentColor, time = 0) {
+    _drawPlatforms(ctx, platforms, accentColor, time = 0, balancePulse = 0) {
       for (const plat of platforms) {
         if (plat.moveRange > 0) {
           const baseCx = plat.baseX + plat.w * 0.5;
@@ -1671,13 +1718,25 @@
         ctx.fillRect(-halfW + 14, halfH, 16, 10);
         ctx.fillRect(halfW - 30, halfH, 16, 10);
 
-        // Main steel deck gradient
-        const grad = ctx.createLinearGradient(0, -halfH, 0, halfH);
-        grad.addColorStop(0, '#323947');
-        grad.addColorStop(0.28, '#212631');
-        grad.addColorStop(1, '#12151c');
+        // Main steel deck brushed-metal gradient
+        const grad = ctx.createLinearGradient(-halfW * 0.3, -halfH, halfW * 0.3, halfH);
+        grad.addColorStop(0, '#3d4557');
+        grad.addColorStop(0.24, '#272d39');
+        grad.addColorStop(0.62, '#1d222c');
+        grad.addColorStop(1, '#11141b');
         ctx.fillStyle = grad;
         ctx.fillRect(-halfW, -halfH, plat.w, plat.h);
+
+        // Top metallic specular edge highlight
+        ctx.fillStyle = 'rgba(246, 216, 140, 0.14)';
+        ctx.fillRect(-halfW + 3, -halfH + 1, plat.w - 6, 2);
+
+        // Balance sync harmonic rim pulse
+        if (plat.gyroLinked && balancePulse > 0) {
+          ctx.strokeStyle = `rgba(77, 232, 224, ${Math.min(0.95, balancePulse * 1.2)})`;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(-halfW - 2, -halfH - 2, plat.w + 4, plat.h + 4);
+        }
 
         // Industrial hazard/diamond deck stripes
         ctx.save();
@@ -1989,8 +2048,11 @@
       for (const pt of particles) {
         const t = pt.life / pt.maxLife;
         const alpha = Math.max(0, 1 - t);
+        const baseAlpha = alpha * pt.alpha;
+        if (baseAlpha <= 0.01) continue;
+
         ctx.save();
-        ctx.globalAlpha = alpha * pt.alpha;
+        ctx.globalAlpha = baseAlpha;
         if (pt.streak) {
           ctx.strokeStyle = pt.color;
           ctx.lineWidth = pt.size;
@@ -2000,13 +2062,18 @@
           ctx.lineTo(pt.x - pt.vx * 0.045, pt.y - pt.vy * 0.045);
           ctx.stroke();
         } else {
+          const r = pt.size * (pt.grow ? 1 + t * 1.4 : 1 - t * 0.35);
           ctx.fillStyle = pt.color;
+          // Fast layered halo replaces expensive per-particle shadowBlur
           if (pt.glow && this.glowScale > 0) {
-            ctx.shadowColor = pt.color;
-            ctx.shadowBlur = 10 * this.glowScale;
+            ctx.globalAlpha = baseAlpha * 0.25 * this.glowScale;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, r * 2.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = baseAlpha;
           }
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, pt.size * (pt.grow ? 1 + t * 1.4 : 1 - t * 0.35), 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -2351,8 +2418,29 @@
     }
 
     _drawLightingAndVignette(ctx, vw, vh, level, time, isMenuBackdrop) {
-      // Subtle atmospheric warmth at bottom in gameplay
+      // Subtle atmospheric warmth & volumetric forge shafts in gameplay
       if (!isMenuBackdrop) {
+        const sway = Math.sin(time * 0.35) * 18;
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 195, 115, 0.032)';
+        ctx.beginPath();
+        ctx.moveTo(vw * 0.18 + sway, 0);
+        ctx.lineTo(vw * 0.34 + sway, 0);
+        ctx.lineTo(vw * 0.48 + sway, vh);
+        ctx.lineTo(vw * 0.25 + sway, vh);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(77, 232, 224, 0.024)';
+        ctx.beginPath();
+        ctx.moveTo(vw * 0.66 - sway, 0);
+        ctx.lineTo(vw * 0.8 - sway, 0);
+        ctx.lineTo(vw * 0.68 - sway, vh);
+        ctx.lineTo(vw * 0.5 - sway, vh);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
         const haze = ctx.createLinearGradient(0, vh * 0.72, 0, vh);
         haze.addColorStop(0, 'rgba(0, 0, 0, 0)');
         haze.addColorStop(1, level.glowColor);

@@ -169,9 +169,7 @@
       this.lastReportedObjectiveKey = '';
       this.lastReportedScoreKey = '0/0';
       this.settings = loadStoredSettings();
-      if (this.audio) {
-        this.audio.setEnabled(this.settings.soundEnabled);
-      }
+      this._applyAudioSettings();
 
       this.time = 0;
       this.lastFrameTime = 0;
@@ -184,6 +182,18 @@
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
       this.warningSoundCooldown = 0;
+      this.gyroHumCooldown = 0;
+      this.conveyorHumCooldown = 0;
+      this.balancePulseTimer = 0;
+      this.prevPlatformStatus = 'BALANCED';
+      this.levelTransition = {
+        active: false,
+        age: 0,
+        duration: 0.72,
+        roman: 'I',
+        name: 'The Awakening',
+        label: '',
+      };
       this.unstableSparkTimer = 0;
       this.lastReportedStability = -1;
       this.lastReportedRingKey = '';
@@ -379,6 +389,10 @@
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
       this.warningSoundCooldown = 0;
+      this.gyroHumCooldown = 0;
+      this.conveyorHumCooldown = 0;
+      this.balancePulseTimer = 0;
+      this.prevPlatformStatus = 'BALANCED';
       this.unstableSparkTimer = 0;
 
       this.player.x = level.spawn.x;
@@ -410,11 +424,27 @@
       this.camera.snapTo(this.player.x, this.player.y);
 
       if (enterPlaying) {
+        this.levelTransition = {
+          active: true,
+          age: 0,
+          duration: 0.72,
+          roman: level.roman,
+          name: level.name,
+          label: level.difficulty?.label || '',
+        };
         this.setState(GAME_STATES.PLAYING);
       } else {
         this._emitHud();
       }
       return true;
+    }
+
+    _applyAudioSettings() {
+      if (!this.audio) return;
+      this.audio.setEnabled(this.settings.soundEnabled);
+      this.audio.setMusicEnabled?.(this.settings.musicEnabled ?? true);
+      this.audio.setSfxVolume?.(this.settings.sfxVolume ?? 0.8);
+      this.audio.setMusicVolume?.(this.settings.musicVolume ?? 0.45);
     }
 
     setState(nextState) {
@@ -428,6 +458,7 @@
         }
       }
       this.state = nextState;
+      this.audio?.setMusicDucked?.(nextState !== GAME_STATES.PLAYING);
       this._emitState();
       this._emitHud();
     }
@@ -444,9 +475,7 @@
         ...partial,
       };
       saveStoredSettings(this.settings);
-      if (this.audio) {
-        this.audio.setEnabled(this.settings.soundEnabled);
-      }
+      this._applyAudioSettings();
       if (this.settings.steamFx === 'off') {
         this.particles = [];
       }
@@ -539,6 +568,16 @@
         this.resetCurrentLevel();
       }
 
+      if (this.input.wasKeyJustPressed('KeyM')) {
+        const nextSound = !this.settings.soundEnabled;
+        this.updateSettings({ soundEnabled: nextSound });
+        this._notify(
+          nextSound ? 'success' : 'warning',
+          nextSound ? 'AUDIO ENABLED' : 'AUDIO MUTED',
+          nextSound ? 'Mechanical SFX & soundtrack active' : 'Press M to unmute'
+        );
+      }
+
       for (let i = 1; i <= GAME_CONFIG.totalLevels; i += 1) {
         if (this.input.wasKeyJustPressed(`Digit${i}`)) {
           if (this.isLevelUnlocked(i - 1)) {
@@ -579,6 +618,16 @@
           gear.vx = (gear.x - prevX) / dt;
           gear.vy = (gear.y - prevY) / dt;
         }
+      }
+
+      if (this.levelTransition.active) {
+        this.levelTransition.age += dt;
+        if (this.levelTransition.age >= this.levelTransition.duration) {
+          this.levelTransition.active = false;
+        }
+      }
+      if (this.balancePulseTimer > 0) {
+        this.balancePulseTimer = Math.max(0, this.balancePulseTimer - dt);
       }
 
       this._updateSteamVents(level, dt);
@@ -629,6 +678,23 @@
       }
       const crankInput = this.input.getGyroCrankAxis();
       const trimInput = this.input.getGyroTrimAxis();
+
+      if (this.gyroHumCooldown > 0) {
+        this.gyroHumCooldown = Math.max(0, this.gyroHumCooldown - dt);
+      }
+      if (this.conveyorHumCooldown > 0) {
+        this.conveyorHumCooldown = Math.max(0, this.conveyorHumCooldown - dt);
+      }
+
+      if ((crankInput !== 0 || trimInput !== 0) && this.gyroHumCooldown <= 0) {
+        this.gyroHumCooldown = 0.22;
+        const snap = this.gyroscope.getStateSnapshot();
+        const spinSpeed = Math.max(
+          Math.abs(snap.outerVelocity),
+          Math.abs(snap.innerVelocity)
+        );
+        this.audio?.playGyroHum(Math.min(1, spinSpeed / 6));
+      }
 
       if (this.input.wasGyroActivationJustPressed()) {
         const act = this.gyroscope.registerActivation();
@@ -703,6 +769,13 @@
       }
       if (gyroEvents.justAligned) {
         this.audio?.playAttune();
+        this.audio?.playBalanceSuccess();
+        this.balancePulseTimer = 0.7;
+        for (const plat of this.platforms) {
+          if (plat.gyroLinked) {
+            this._spawnSparks(plat.x + plat.w * 0.5, plat.y, THEME.aetherCyan, 4);
+          }
+        }
         const primaryGyro = level.gyroscopes?.[0];
         if (primaryGyro) {
           this.shockwaves.push({
@@ -726,6 +799,19 @@
         windSnap.signedForce,
         windSnap.lullFactor
       );
+      if (
+        this.prevPlatformStatus !== 'BALANCED' &&
+        this.platformBalance.status === 'BALANCED'
+      ) {
+        this.balancePulseTimer = 0.65;
+        this.audio?.playBalanceSuccess();
+        for (const plat of this.platforms) {
+          if (plat.gyroLinked) {
+            this._spawnSparks(plat.x + plat.w * 0.5, plat.y, THEME.aetherCyan, 3);
+          }
+        }
+      }
+      this.prevPlatformStatus = this.platformBalance.status;
       this.conveyorSystem.update(this.conveyors, gyroSnap, this.time, dt);
 
       // Track per-level & multi-stage objectives
@@ -1002,12 +1088,13 @@
         this.audio?.playClang(0.3);
       }
 
-      // Moving gear collision feedback (sparks + rim flash + shake + clang + gyro perturb)
+      // Moving gear collision feedback (sparks + rim flash + shake + gear mesh + gyro perturb)
       if (col.gearHit && this.gearFeedbackCooldown <= 0) {
         this.gearFeedbackCooldown = 0.2;
         this._spawnSparks(col.gearContactX, col.gearContactY, THEME.amberGlow, 10);
         this.camera.addShake(3.4, 0.14);
         this.audio?.playClang(0.75);
+        this.audio?.playGearMesh(Math.min(1, col.gearImpactSpeed / 380));
         this.gyroscope.perturb(0.08);
         for (const gear of this.movingGears) {
           const dx = col.gearContactX - gear.x;
@@ -1032,6 +1119,16 @@
       const spring = 1 - Math.exp(-14 * dt);
       player.scaleX += (1 - player.scaleX) * spring;
       player.scaleY += (1 - player.scaleY) * spring;
+
+      // Conveyor mechanical hum when riding moving belts
+      if (
+        player.onGround &&
+        Math.abs(player.groundConveyorSpeed) > 35 &&
+        this.conveyorHumCooldown <= 0
+      ) {
+        this.conveyorHumCooldown = 0.36;
+        this.audio?.playConveyorHum(Math.sign(player.groundConveyorSpeed));
+      }
 
       // Update animation state & walk cycle
       if (!player.onGround) {
@@ -1073,6 +1170,7 @@
           alpha: 0.95,
           glow: true,
           grow: false,
+          gravity: 240,
         });
       }
     }
@@ -1582,6 +1680,9 @@
           this.particles.splice(i, 1);
           continue;
         }
+        if (pt.gravity) {
+          pt.vy += pt.gravity * dt;
+        }
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
       }
@@ -1648,6 +1749,8 @@
         particles: this.particles,
         shockwaves: this.shockwaves,
         player: this.player,
+        balancePulse: this.balancePulseTimer,
+        transition: this.levelTransition,
       });
     }
 
