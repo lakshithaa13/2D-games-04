@@ -162,7 +162,7 @@
       const x = 52;
       const y = 52;
       const rowH = 19;
-      const boxW = 316;
+      const boxW = 336;
       const boxH = 34 + items.length * rowH;
 
       ctx.save();
@@ -179,7 +179,8 @@
       ctx.font = 'bold 10px Consolas, monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const title = `LEVEL ${level.id}: ${level.name.toUpperCase()}`;
+      const diffBadge = level.difficulty?.label ? ` • ${level.difficulty.label}` : '';
+      const title = `LEVEL ${level.id}: ${level.name.toUpperCase()}${diffBadge}`;
       ctx.fillText(title, 10, 14);
 
       ctx.fillStyle = objectives.allComplete ? THEME.aetherCyan : THEME.amberGlow;

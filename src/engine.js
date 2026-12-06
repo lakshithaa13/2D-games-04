@@ -113,7 +113,10 @@
         gyroCalibrated: false,
         platformsBalanced: false,
         conveyorReversals: 0,
+        preciseBalanceSeconds: 0,
+        lullStabilized: false,
       };
+      this.levelHazardDamage = GAME_CONFIG.player.hazardDamage;
       this.lastReportedObjectiveKey = '';
       this.settings = loadStoredSettings();
       if (this.audio) {
@@ -234,6 +237,8 @@
         gyroCalibrated: false,
         platformsBalanced: false,
         conveyorReversals: 0,
+        preciseBalanceSeconds: 0,
+        lullStabilized: false,
       };
       const level = getLevelByIndex(safeIndex);
 
@@ -264,10 +269,18 @@
         this.conveyors,
       ];
 
+      const diff = level.difficulty || {};
+      this.levelHazardDamage = diff.hazardDamage ?? GAME_CONFIG.player.hazardDamage;
+
       const target = level.gyroTarget || { outerDeg: 0, innerDeg: 90 };
       this.gyroscope.setTargetOrientation(target.outerDeg, target.innerDeg);
+      this.gyroscope.setToleranceDeg(diff.gyroToleranceDeg ?? 18);
       this.gyroscope.reset();
-      this.wind.reset(level.windMaxStrength || 0.65);
+      this.platformBalancer.setDifficultyScale(diff.platformTorqueScale ?? 1);
+      this.wind.reset(level.windMaxStrength || 0.65, {
+        shiftRate: diff.windShiftRate ?? 1,
+        lullChance: diff.windLullChance ?? 0.45,
+      });
       this.jolts.reset(level.joltConfig);
       this.hazardSystem.reset(level.hazards || [], safeIndex);
 
@@ -643,6 +656,16 @@
       ) {
         this.levelProgress.platformsBalanced = true;
       }
+      if (gyroSnap.bothAligned && this.platformBalance.status === 'BALANCED') {
+        this.levelProgress.preciseBalanceSeconds += dt;
+      }
+      if (
+        windSnap.label === 'LULL' &&
+        (gyroSnap.bothAligned ||
+          (gyroSnap.stability >= 0.72 && this.platformBalance.status === 'BALANCED'))
+      ) {
+        this.levelProgress.lullStabilized = true;
+      }
 
       // Emit warning sparks from unstable platforms
       if (this.platformBalance.unstableCount > 0) {
@@ -675,7 +698,7 @@
         );
         if (hazardHit) {
           this._applyPlayerDamage(
-            GAME_CONFIG.player.hazardDamage * hazardHit.damageScale,
+            this.levelHazardDamage * hazardHit.damageScale,
             hazardHit.nx,
             hazardHit.ny,
             hazardHit.contactX,
@@ -685,7 +708,9 @@
       }
 
       const objSummary = this._getObjectiveStates(level);
-      const objectiveKey = `${objSummary.completedCount}/${objSummary.totalCount}`;
+      const objectiveKey = objSummary.items
+        .map((o) => `${o.current}/${o.target}`)
+        .join('|');
       const integrityKey = `${Math.round(this.player.integrity)}/${this.player.recovering}/${this.player.reconstituteTimer > 0 ? 1 : 0}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
@@ -864,7 +889,7 @@
 
       if (col.gearHit && col.gearHazardous) {
         this._applyPlayerDamage(
-          GAME_CONFIG.player.hazardDamage * 0.85,
+          this.levelHazardDamage * 0.85,
           col.gearContactNx,
           col.gearContactNy,
           col.gearContactX,
@@ -999,6 +1024,10 @@
           current = this.levelProgress.platformsBalanced ? 1 : 0;
         } else if (def.type === 'triggerReversal') {
           current = Math.min(target, this.levelProgress.conveyorReversals);
+        } else if (def.type === 'holdPreciseBalance') {
+          current = Math.min(target, Math.floor(this.levelProgress.preciseBalanceSeconds));
+        } else if (def.type === 'lullStabilize') {
+          current = this.levelProgress.lullStabilized ? 1 : 0;
         } else {
           current = Math.min(target, attunedCount);
         }

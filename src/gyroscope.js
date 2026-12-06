@@ -38,6 +38,10 @@
       this.targetInnerDeg = ((innerDeg % 360) + 360) % 360;
     }
 
+    setToleranceDeg(deg = 18) {
+      this.alignmentToleranceDeg = Math.max(8, Math.min(28, deg));
+    }
+
     reset() {
       this.outerAngle = (this.targetOuterDeg * Math.PI) / 180 - 0.55;
       this.innerAngle = (this.targetInnerDeg * Math.PI) / 180 + 0.65;

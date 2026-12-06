@@ -90,11 +90,12 @@
         }
 
         const prevRoman = idx > 0 ? LEVELS[idx - 1].roman : 'I';
+        const diffLabel = lvl.difficulty?.label ? ` • ${lvl.difficulty.label}` : '';
         const statusText = !unlocked
           ? `Locked (Clear ${prevRoman})`
           : cleared
-          ? 'Attuned'
-          : `${lvl.nodes.length} Nodes`;
+          ? `Attuned${diffLabel}`
+          : `${lvl.nodes.length} Nodes${diffLabel}`;
 
         card.innerHTML = `
           <span class="level-card__num">CHAMBER ${lvl.roman}${!unlocked ? ' • LOCKED' : ''}</span>
@@ -306,7 +307,10 @@
         dom.hudState.textContent = snapshot.state.replace('_', ' ');
       }
       if (dom.footerLevelName) {
-        dom.footerLevelName.textContent = `Chamber ${snapshot.level.roman} — ${snapshot.level.name}`;
+        const diffTag = snapshot.level.difficulty?.label
+          ? ` [${snapshot.level.difficulty.label}]`
+          : '';
+        dom.footerLevelName.textContent = `Chamber ${snapshot.level.roman} — ${snapshot.level.name}${diffTag}`;
       }
     }
 

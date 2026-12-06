@@ -13,19 +13,22 @@
     }
 
     /**
-     * Resets wind state for a chamber with a chamber-specific max wind intensity.
+     * Resets wind state for a chamber with chamber-specific wind intensity & shift pacing.
      * @param {number} [maxStrength=0.65]
+     * @param {{ shiftRate?: number, lullChance?: number }} [options]
      */
-    reset(maxStrength = 0.65) {
+    reset(maxStrength = 0.65, options = {}) {
       this.maxStrength = Math.max(0.25, Math.min(1, maxStrength));
+      this.shiftRate = Math.max(0.5, Math.min(2, options.shiftRate ?? 1));
+      this.lullChance = Math.max(0.15, Math.min(0.85, options.lullChance ?? 0.45));
       this.mode = 'BREEZE'; // 'LULL' | 'BREEZE' | 'GUST'
       this.direction = 1;
       this.strength = 0.24;
       this.targetDirection = 1;
       this.targetStrength = Math.min(this.maxStrength, 0.34);
       this.lullFactor = 0.25; // 1.0 = full calm lull, 0.0 = active gust
-      this.cycleTimer = 4.2;
-      this.microShiftTimer = 1.8;
+      this.cycleTimer = 4.2 / this.shiftRate;
+      this.microShiftTimer = 1.8 / this.shiftRate;
       this.gustPhase = 0;
       this.noiseSeed = Math.random() * Math.PI * 2;
       this.activeCyclesSinceLull = 0;
@@ -47,8 +50,8 @@
         this._pickNextCondition();
       } else if (this.microShiftTimer <= 0 && this.mode !== 'LULL') {
         // Unpredictable mid-cycle squall or dip
-        this.microShiftTimer = 1.2 + Math.random() * 1.9;
-        const delta = (Math.random() - 0.5) * 0.26;
+        this.microShiftTimer = (1.2 + Math.random() * 1.9) / this.shiftRate;
+        const delta = (Math.random() - 0.5) * (0.26 * Math.min(1.35, this.shiftRate));
         const floor = this.mode === 'GUST' ? 0.45 : 0.2;
         this.targetStrength = Math.max(
           floor,
@@ -72,7 +75,7 @@
       const forceLull =
         this.mode !== 'LULL' &&
         (this.activeCyclesSinceLull >= 2 ||
-          (this.activeCyclesSinceLull >= 1 && Math.random() < 0.45));
+          (this.activeCyclesSinceLull >= 1 && Math.random() < this.lullChance));
 
       if (forceLull) {
         this.mode = 'LULL';
@@ -92,17 +95,17 @@
       const roll = Math.random();
       if (roll < 0.42) {
         this.mode = 'BREEZE';
-        this.cycleTimer = 4.5 + Math.random() * 3.0;
+        this.cycleTimer = (4.5 + Math.random() * 3.0) / this.shiftRate;
         this.targetStrength = Math.min(this.maxStrength, 0.24 + Math.random() * 0.24);
       } else {
         this.mode = 'GUST';
-        this.cycleTimer = 4.0 + Math.random() * 2.8;
+        this.cycleTimer = (4.0 + Math.random() * 2.8) / this.shiftRate;
         this.targetStrength = Math.min(
           this.maxStrength,
           0.56 + Math.random() * Math.max(0.15, this.maxStrength - 0.52)
         );
       }
-      this.microShiftTimer = 1.1 + Math.random() * 1.5;
+      this.microShiftTimer = (1.1 + Math.random() * 1.5) / this.shiftRate;
     }
 
     /**

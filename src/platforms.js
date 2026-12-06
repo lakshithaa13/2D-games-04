@@ -9,6 +9,14 @@
   const MAX_TILT_RAD = 0.28; // ~16 degrees
 
   class PlatformBalancer {
+    constructor() {
+      this.torqueScale = 1;
+    }
+
+    setDifficultyScale(torqueScale = 1) {
+      this.torqueScale = Math.max(0.6, Math.min(1.75, torqueScale));
+    }
+
     /**
      * Clones level platform definitions with live balancing state.
      * @param {Object[]} rawPlatforms
@@ -164,22 +172,24 @@
         }
         plat.playerLoadOffset = loadRatio;
 
+        const tScale = this.torqueScale || 1;
         // 1. Gravitational load torque from engineer standing off-center
-        const gravityTorque = loadRatio * 3.1 * (0.22 + instability * 1.45);
+        const gravityTorque = loadRatio * 3.1 * (0.22 + instability * 1.45) * tScale;
 
         // 2. Smooth reaction to gimbal ring rotation velocity
         const gimbalTorque =
           (outerVel * 0.14 - innerVel * 0.11) * (0.3 + instability * 0.7);
 
         // 3. Aerodynamic wind pressure torque on platform deck
-        const windTorque = windForce * (1.15 + instability * 1.65);
+        const windTorque = windForce * (1.15 + instability * 1.65) * tScale;
 
         // 4. Ambient instability drift when gyroscope stability falls below 65%
         const driftTorque =
           stability < 0.65
             ? Math.sin(time * (2.1 + instability * 2.6) + i * 1.85) *
               (0.65 - stability) *
-              4.4
+              4.4 *
+              tScale
             : 0;
 
         // 5. Restoring spring & viscous rotational damping (boosted during calm lulls)
