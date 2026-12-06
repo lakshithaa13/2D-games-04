@@ -115,6 +115,9 @@
         conveyorReversals: 0,
         preciseBalanceSeconds: 0,
         lullStabilized: false,
+        finalStabilitySeconds: 0,
+        stage2Unlocked: false,
+        levelElapsed: 0,
       };
       this.levelHazardDamage = GAME_CONFIG.player.hazardDamage;
       this.lastReportedObjectiveKey = '';
@@ -239,6 +242,9 @@
         conveyorReversals: 0,
         preciseBalanceSeconds: 0,
         lullStabilized: false,
+        finalStabilitySeconds: 0,
+        stage2Unlocked: false,
+        levelElapsed: 0,
       };
       const level = getLevelByIndex(safeIndex);
 
@@ -645,7 +651,8 @@
       );
       this.conveyorSystem.update(this.conveyors, gyroSnap, this.time, dt);
 
-      // Track per-level instructional / mechanical objectives
+      // Track per-level & multi-stage objectives
+      this.levelProgress.levelElapsed += dt;
       if (gyroSnap.bothAligned && !this.levelProgress.gyroCalibrated) {
         this.levelProgress.gyroCalibrated = true;
       }
@@ -665,6 +672,41 @@
           (gyroSnap.stability >= 0.72 && this.platformBalance.status === 'BALANCED'))
       ) {
         this.levelProgress.lullStabilized = true;
+      }
+
+      // Stage 2 Final Stability Challenge progression (e.g. Level 5 The Grand Gyro)
+      const hasFinalStage = (level.objectives || []).some(
+        (o) => o.type === 'finalStabilityHold'
+      );
+      if (hasFinalStage) {
+        const preSummary = this._getObjectiveStates(level);
+        if (preSummary.stage1Complete) {
+          if (!this.levelProgress.stage2Unlocked) {
+            this.levelProgress.stage2Unlocked = true;
+            this.audio?.playAttune();
+            const primaryGyro = level.gyroscopes?.[0];
+            if (primaryGyro) {
+              this.shockwaves.push({
+                x: primaryGyro.x,
+                y: primaryGyro.y,
+                startRadius: primaryGyro.radius * 0.4,
+                endRadius: primaryGyro.radius * 2.2,
+                age: 0,
+                duration: 0.65,
+                color: THEME.aetherCyan,
+              });
+              this._spawnBurst(primaryGyro.x, primaryGyro.y, THEME.aetherCyan, 16);
+            }
+          }
+          if (gyroSnap.stability >= 0.75 && this.platformBalance.status === 'BALANCED') {
+            this.levelProgress.finalStabilitySeconds += dt * (gyroSnap.bothAligned ? 1.25 : 1);
+          } else if (gyroSnap.stability < 0.42) {
+            this.levelProgress.finalStabilitySeconds = Math.max(
+              0,
+              this.levelProgress.finalStabilitySeconds - dt * 0.45
+            );
+          }
+        }
       }
 
       // Emit warning sparks from unstable platforms
@@ -709,7 +751,7 @@
 
       const objSummary = this._getObjectiveStates(level);
       const objectiveKey = objSummary.items
-        .map((o) => `${o.current}/${o.target}`)
+        .map((o) => `${o.current}/${o.target}/${o.locked ? 'L' : 'U'}`)
         .join('|');
       const integrityKey = `${Math.round(this.player.integrity)}/${this.player.recovering}/${this.player.reconstituteTimer > 0 ? 1 : 0}`;
       if (
@@ -1014,8 +1056,10 @@
         },
       ];
 
-      let completedCount = 0;
-      const items = defs.map((def) => {
+      // Evaluate Stage 1 completion before gating any Stage 2 objective
+      let stage1Complete = true;
+      for (const def of defs) {
+        if ((def.stage || 1) !== 1) continue;
         const target = def.target || 1;
         let current = 0;
         if (def.type === 'alignGyro') {
@@ -1031,13 +1075,45 @@
         } else {
           current = Math.min(target, attunedCount);
         }
-        const done = current >= target;
+        if (current < target) {
+          stage1Complete = false;
+        }
+      }
+
+      let completedCount = 0;
+      let stage2Active = false;
+      let stage2Progress = 0;
+      const items = defs.map((def) => {
+        const target = def.target || 1;
+        const stage = def.stage || 1;
+        const locked = stage > 1 && !stage1Complete;
+        let current = 0;
+        if (def.type === 'alignGyro') {
+          current = this.levelProgress.gyroCalibrated ? 1 : 0;
+        } else if (def.type === 'balancePlatforms') {
+          current = this.levelProgress.platformsBalanced ? 1 : 0;
+        } else if (def.type === 'triggerReversal') {
+          current = Math.min(target, this.levelProgress.conveyorReversals);
+        } else if (def.type === 'holdPreciseBalance') {
+          current = Math.min(target, Math.floor(this.levelProgress.preciseBalanceSeconds));
+        } else if (def.type === 'lullStabilize') {
+          current = this.levelProgress.lullStabilized ? 1 : 0;
+        } else if (def.type === 'finalStabilityHold') {
+          stage2Active = !locked;
+          current = locked ? 0 : Math.min(target, Math.floor(this.levelProgress.finalStabilitySeconds));
+          stage2Progress = locked ? 0 : Math.min(1, this.levelProgress.finalStabilitySeconds / target);
+        } else {
+          current = Math.min(target, attunedCount);
+        }
+        const done = !locked && current >= target;
         if (done) {
           completedCount += 1;
         }
         return {
           id: def.id,
           type: def.type,
+          stage,
+          locked,
           label: def.label,
           current,
           target,
@@ -1049,6 +1125,9 @@
         items,
         completedCount,
         totalCount: items.length,
+        stage1Complete,
+        stage2Active,
+        stage2Progress,
         allComplete: items.length > 0 && completedCount === items.length,
       };
     }
@@ -1068,7 +1147,11 @@
       }
       this.justUnlockedLevelIndex = unlockedNow;
       saveStoredProgress(this.clearedLevels, this.maxUnlockedIndex);
-      this.audio?.playRecover();
+      if (this.levelIndex === getLevelCount() - 1) {
+        this.audio?.playVictory();
+      } else {
+        this.audio?.playRecover();
+      }
       this.setState(GAME_STATES.LEVEL_COMPLETE);
     }
 
@@ -1388,6 +1471,12 @@
           invulnTimer: this.player.invulnTimer,
           recovering: this.player.recovering,
           reconstituteTimer: this.player.reconstituteTimer,
+        },
+        runSummary: {
+          integrity: Math.round(this.player.integrity),
+          reversals: this.levelProgress.conveyorReversals,
+          elapsedSeconds: Math.max(1, Math.round(this.levelProgress.levelElapsed)),
+          clearedCount: this.clearedLevels.size,
         },
       };
     }

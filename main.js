@@ -39,8 +39,11 @@
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
+      completePlate: document.getElementById('complete-plate'),
+      completeKicker: document.getElementById('complete-kicker'),
       completeTitle: document.getElementById('complete-title'),
       completeDesc: document.getElementById('complete-desc'),
+      completeStats: document.getElementById('complete-stats'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnPause: document.getElementById('btn-pause'),
       settingSteam: document.getElementById('setting-steam'),
@@ -154,9 +157,17 @@
 
       if (snapshot.state === GAME_STATES.LEVEL_COMPLETE) {
         const isFinal = snapshot.levelIndex === snapshot.totalLevels - 1;
+        if (dom.completePlate) {
+          dom.completePlate.classList.toggle('is-victory', isFinal);
+        }
+        if (dom.completeKicker) {
+          dom.completeKicker.textContent = isFinal
+            ? 'GRAND GYRO HARMONIZED • VICTORY'
+            : 'RESONANCE ACHIEVED';
+        }
         if (dom.completeTitle) {
           dom.completeTitle.textContent = isFinal
-            ? 'Forge Mastered'
+            ? 'The Grand Gyro Mastered'
             : `Chamber ${snapshot.level.roman} Attuned`;
         }
         if (dom.completeDesc) {
@@ -165,10 +176,31 @@
               ? LEVELS[snapshot.justUnlockedLevelIndex]
               : null;
           dom.completeDesc.textContent = isFinal
-            ? 'All five GYROFORGE chambers resonate in harmony.'
+            ? 'All five GYROFORGE chambers resonate in harmony! You conquered turbulent winds, external jolts, reversing conveyors, and the Grand Gyro.'
             : unlockedLvl
             ? `${snapshot.level.name} synchronized! Chamber ${unlockedLvl.roman} (${unlockedLvl.name}) is now unlocked.`
             : `${snapshot.level.name} synchronized. Proceed to the next chamber.`;
+        }
+        if (dom.completeStats && snapshot.runSummary) {
+          const rs = snapshot.runSummary;
+          dom.completeStats.innerHTML = `
+            <div class="victory-stat">
+              <span class="victory-stat__label">TIME</span>
+              <span class="victory-stat__val">${rs.elapsedSeconds}s</span>
+            </div>
+            <div class="victory-stat">
+              <span class="victory-stat__label">INTEGRITY</span>
+              <span class="victory-stat__val">${rs.integrity}%</span>
+            </div>
+            <div class="victory-stat">
+              <span class="victory-stat__label">REVERSALS</span>
+              <span class="victory-stat__val">${rs.reversals}</span>
+            </div>
+            <div class="victory-stat">
+              <span class="victory-stat__label">CHAMBERS</span>
+              <span class="victory-stat__val">${rs.clearedCount} / ${snapshot.totalLevels}</span>
+            </div>
+          `;
         }
         if (dom.btnNextLevel) {
           dom.btnNextLevel.textContent = isFinal ? 'Return to Chamber I' : 'Next Chamber';

@@ -149,29 +149,34 @@
       }
 
       if (!isMenuBackdrop && scene.objectives) {
-        this._drawObjectivePanel(ctx, scene.level, scene.objectives);
+        this._drawObjectivePanel(ctx, scene.level, scene.objectives, scene.time);
       }
 
       ctx.restore();
     }
 
-    _drawObjectivePanel(ctx, level, objectives) {
+    _drawObjectivePanel(ctx, level, objectives, time = 0) {
       const items = objectives?.items || [];
       if (!items.length) return;
 
       const x = 52;
       const y = 52;
       const rowH = 19;
-      const boxW = 336;
-      const boxH = 34 + items.length * rowH;
+      const boxW = 344;
+      const hasStage2Banner = Boolean(objectives.stage2Active && !objectives.allComplete);
+      const boxH = 34 + items.length * rowH + (hasStage2Banner ? 24 : 0);
 
       ctx.save();
       ctx.translate(x, y);
 
-      ctx.fillStyle = 'rgba(10, 13, 19, 0.84)';
+      ctx.fillStyle = 'rgba(10, 13, 19, 0.86)';
       ctx.fillRect(0, 0, boxW, boxH);
-      ctx.strokeStyle = objectives.allComplete ? THEME.aetherCyan : THEME.brassMid;
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = objectives.allComplete
+        ? THEME.aetherCyan
+        : hasStage2Banner
+        ? THEME.aetherCyan
+        : THEME.brassMid;
+      ctx.lineWidth = hasStage2Banner ? 2 : 1.5;
       ctx.strokeRect(0, 0, boxW, boxH);
 
       // Header
@@ -200,13 +205,42 @@
         const ry = 37 + i * rowH;
 
         ctx.textAlign = 'left';
-        ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.ivory;
-        const mark = item.done ? '[✓]' : '[ ]';
-        ctx.fillText(`${mark} ${item.label}`, 10, ry);
+        if (item.locked) {
+          ctx.fillStyle = 'rgba(239, 231, 214, 0.42)';
+          ctx.fillText(`[--] ${item.label}`, 10, ry);
+          ctx.textAlign = 'right';
+          ctx.fillText('STAGE 2', boxW - 10, ry);
+        } else {
+          ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.ivory;
+          const mark = item.done ? '[✓]' : '[ ]';
+          ctx.fillText(`${mark} ${item.label}`, 10, ry);
 
-        ctx.textAlign = 'right';
-        ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.brassBright;
-        ctx.fillText(`${item.current}/${item.target}`, boxW - 10, ry);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.brassBright;
+          ctx.fillText(`${item.current}/${item.target}`, boxW - 10, ry);
+        }
+      }
+
+      if (hasStage2Banner) {
+        const barY = 34 + items.length * rowH + 2;
+        const pct = Math.min(1, Math.max(0, objectives.stage2Progress || 0));
+        const pulse = 0.72 + Math.sin(time * 8) * 0.28;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(10, barY, boxW - 20, 12);
+        ctx.fillStyle = `rgba(77, 232, 224, ${0.85 * pulse})`;
+        ctx.fillRect(10, barY, (boxW - 20) * pct, 12);
+        ctx.strokeStyle = THEME.aetherCyan;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(10, barY, boxW - 20, 12);
+
+        ctx.fillStyle = '#090b0f';
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `HOLD CORE STAB ≥75% & BALANCED (${Math.round(pct * 100)}%)`,
+          boxW * 0.5,
+          barY + 6.5
+        );
       }
 
       ctx.restore();
