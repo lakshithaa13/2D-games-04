@@ -18,6 +18,17 @@
       this.musicTimer = null;
       this.musicStep = 0;
       this.musicDucked = false;
+
+      if (global.document) {
+        global.document.addEventListener('visibilitychange', () => {
+          if (!this.ctx) return;
+          if (global.document.hidden) {
+            this.ctx.suspend().catch(() => {});
+          } else if (this.enabled) {
+            this.ctx.resume().catch(() => {});
+          }
+        });
+      }
     }
 
     setEnabled(enabled) {

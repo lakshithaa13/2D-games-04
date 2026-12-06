@@ -578,14 +578,16 @@
         );
       }
 
-      for (let i = 1; i <= GAME_CONFIG.totalLevels; i += 1) {
-        if (this.input.wasKeyJustPressed(`Digit${i}`)) {
-          if (this.isLevelUnlocked(i - 1)) {
-            this.loadLevel(i - 1, true);
-          } else {
-            this.audio?.playClang(0.35);
+      if (this.state !== GAME_STATES.EXITED) {
+        for (let i = 1; i <= GAME_CONFIG.totalLevels; i += 1) {
+          if (this.input.wasKeyJustPressed(`Digit${i}`)) {
+            if (this.isLevelUnlocked(i - 1)) {
+              this.loadLevel(i - 1, true);
+            } else {
+              this.audio?.playClang(0.35);
+            }
+            break;
           }
-          break;
         }
       }
     }

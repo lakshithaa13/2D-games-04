@@ -447,7 +447,8 @@
     });
 
     function bindClick(id, handler) {
-      document.getElementById(id)?.addEventListener('click', () => {
+      document.getElementById(id)?.addEventListener('click', (e) => {
+        e.currentTarget?.blur?.();
         audio.playClick();
         handler();
       });
@@ -482,11 +483,13 @@
 
     // Settings Controls
     dom.settingSteam?.addEventListener('change', (e) => {
+      e.currentTarget?.blur?.();
       audio.playClick();
       engine.updateSettings({ steamFx: e.target.value });
     });
 
     dom.settingGlow?.addEventListener('change', (e) => {
+      e.currentTarget?.blur?.();
       audio.playClick();
       engine.updateSettings({ glowQuality: e.target.value });
     });

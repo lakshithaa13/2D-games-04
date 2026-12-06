@@ -44,8 +44,29 @@
       this.logicalHeight = GAME_CONFIG.logicalHeight;
       this.dpr = 1;
       this.glowScale = 1;
+      this._baseGrad = this._createBaseGradient(ctx);
+      this._vigGrad = this._createVignetteGradient(ctx);
+      this._floorCache = null;
+      this._floorCacheKey = '';
 
       this.resize();
+    }
+
+    _createBaseGradient(ctx) {
+      const grad = ctx.createLinearGradient(0, 0, this.logicalWidth, this.logicalHeight);
+      grad.addColorStop(0, '#07090d');
+      grad.addColorStop(0.5, '#10141c');
+      grad.addColorStop(1, '#06080b');
+      return grad;
+    }
+
+    _createVignetteGradient(ctx) {
+      const vw = this.logicalWidth;
+      const vh = this.logicalHeight;
+      const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, vw * 0.34, vw * 0.5, vh * 0.5, vw * 0.68);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.56)');
+      return vig;
     }
 
     resize() {
@@ -294,12 +315,8 @@
     }
 
     _drawIndustrialParallax(ctx, vw, vh, cam, level, time) {
-      // Base obsidian steel gradient
-      const baseGrad = ctx.createLinearGradient(0, 0, vw, vh);
-      baseGrad.addColorStop(0, '#07090d');
-      baseGrad.addColorStop(0.5, '#10141c');
-      baseGrad.addColorStop(1, '#06080b');
-      ctx.fillStyle = baseGrad;
+      // Base obsidian steel gradient (cached)
+      ctx.fillStyle = this._baseGrad || '#07090d';
       ctx.fillRect(0, 0, vw, vh);
 
       // Far parallax structural I-beams & furnace glow bays (0.3x)
@@ -390,44 +407,55 @@
     }
 
     _drawWorldFloor(ctx, ww, wh, level) {
-      // Arena metal floor slab
-      ctx.save();
-      ctx.fillStyle = 'rgba(15, 18, 24, 0.72)';
-      ctx.fillRect(0, 0, ww, wh);
+      const cacheKey = `${ww}x${wh}:${level.accentColor}`;
+      if (!this._floorCache || this._floorCacheKey !== cacheKey) {
+        const off = document.createElement('canvas');
+        off.width = ww;
+        off.height = wh;
+        const octx = off.getContext('2d');
+        if (octx) {
+          octx.fillStyle = 'rgba(15, 18, 24, 0.72)';
+          octx.fillRect(0, 0, ww, wh);
 
-      // Steel plating grid
-      const cell = 80;
-      ctx.strokeStyle = 'rgba(219, 176, 92, 0.065)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = cell; x < ww; x += cell) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, wh);
-      }
-      for (let y = cell; y < wh; y += cell) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(ww, y);
-      }
-      ctx.stroke();
+          const cell = 80;
+          octx.strokeStyle = 'rgba(219, 176, 92, 0.065)';
+          octx.lineWidth = 1;
+          octx.beginPath();
+          for (let x = cell; x < ww; x += cell) {
+            octx.moveTo(x, 0);
+            octx.lineTo(x, wh);
+          }
+          for (let y = cell; y < wh; y += cell) {
+            octx.moveTo(0, y);
+            octx.lineTo(ww, y);
+          }
+          octx.stroke();
 
-      // Subtle floor intersection rivets
-      ctx.fillStyle = 'rgba(219, 176, 92, 0.09)';
-      for (let x = cell; x < ww; x += cell * 2) {
-        for (let y = cell; y < wh; y += cell * 2) {
-          ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+          octx.fillStyle = 'rgba(219, 176, 92, 0.09)';
+          for (let x = cell; x < ww; x += cell * 2) {
+            for (let y = cell; y < wh; y += cell * 2) {
+              octx.fillRect(x - 1.5, y - 1.5, 3, 3);
+            }
+          }
+
+          octx.strokeStyle = level.accentColor;
+          octx.globalAlpha = 0.07;
+          octx.lineWidth = 1.5;
+          octx.beginPath();
+          octx.arc(ww * 0.5, wh * 0.5, 220, 0, Math.PI * 2);
+          octx.moveTo(ww * 0.5 + 360, wh * 0.5);
+          octx.arc(ww * 0.5, wh * 0.5, 360, 0, Math.PI * 2);
+          octx.stroke();
+          octx.globalAlpha = 1;
+
+          this._floorCache = off;
+          this._floorCacheKey = cacheKey;
         }
       }
 
-      // Drafting rings around world center
-      ctx.strokeStyle = level.accentColor;
-      ctx.globalAlpha = 0.07;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(ww * 0.5, wh * 0.5, 220, 0, Math.PI * 2);
-      ctx.moveTo(ww * 0.5 + 360, wh * 0.5);
-      ctx.arc(ww * 0.5, wh * 0.5, 360, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      if (this._floorCache) {
+        ctx.drawImage(this._floorCache, 0, 0);
+      }
     }
 
     _drawFurnaces(ctx, furnaces, time) {
@@ -2448,17 +2476,7 @@
         ctx.fillRect(0, vh * 0.72, vw, vh * 0.28);
       }
 
-      const vig = ctx.createRadialGradient(
-        vw * 0.5,
-        vh * 0.5,
-        vw * 0.34,
-        vw * 0.5,
-        vh * 0.5,
-        vw * (0.68 + Math.sin(time * 0.6) * 0.01)
-      );
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(0, 0, 0, 0.56)');
-      ctx.fillStyle = vig;
+      ctx.fillStyle = this._vigGrad || 'rgba(0, 0, 0, 0.35)';
       ctx.fillRect(0, 0, vw, vh);
     }
   }

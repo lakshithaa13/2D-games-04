@@ -62,6 +62,9 @@
     }
 
     _handleKeyUp(event) {
+      if (event.code === 'Space' && document.activeElement?.tagName !== 'BUTTON') {
+        event.preventDefault();
+      }
       this.keysDown.delete(event.code);
     }
 
