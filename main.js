@@ -15,6 +15,7 @@
       GAME_CONFIG,
       GAME_STATES,
       LEVELS,
+      SoundManager,
       InputManager,
       Renderer,
       GyroforgeEngine,
@@ -35,14 +36,21 @@
       completeDesc: document.getElementById('complete-desc'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnPause: document.getElementById('btn-pause'),
+      settingSteam: document.getElementById('setting-steam'),
+      settingGlow: document.getElementById('setting-glow'),
+      settingPointer: document.getElementById('setting-pointer'),
+      settingSound: document.getElementById('setting-sound'),
       overlays: {
         [GAME_STATES.MENU]: document.getElementById('overlay-menu'),
         [GAME_STATES.LEVEL_SELECT]: document.getElementById('overlay-levels'),
+        [GAME_STATES.SETTINGS]: document.getElementById('overlay-settings'),
+        [GAME_STATES.EXITED]: document.getElementById('overlay-exit'),
         [GAME_STATES.PAUSED]: document.getElementById('overlay-pause'),
         [GAME_STATES.LEVEL_COMPLETE]: document.getElementById('overlay-complete'),
       },
     };
 
+    const audio = new SoundManager(true);
     const input = new InputManager(
       canvas,
       GAME_CONFIG.logicalWidth,
@@ -78,6 +86,7 @@
         `;
 
         card.addEventListener('click', () => {
+          audio.playClick();
           engine.loadLevel(idx, true);
         });
 
@@ -85,14 +94,43 @@
       });
     }
 
+    function syncSettingsControls(settings) {
+      if (!settings) return;
+      if (dom.settingSteam instanceof HTMLSelectElement) {
+        dom.settingSteam.value = settings.steamFx;
+      }
+      if (dom.settingGlow instanceof HTMLSelectElement) {
+        dom.settingGlow.value = settings.glowQuality;
+      }
+      if (dom.settingPointer) {
+        const enabled = Boolean(settings.pointerControl);
+        dom.settingPointer.setAttribute('aria-pressed', String(enabled));
+        dom.settingPointer.textContent = enabled ? 'Enabled' : 'Disabled';
+      }
+      if (dom.settingSound) {
+        const enabled = Boolean(settings.soundEnabled);
+        dom.settingSound.setAttribute('aria-pressed', String(enabled));
+        dom.settingSound.textContent = enabled ? 'Enabled' : 'Muted';
+      }
+    }
+
     function syncOverlays(snapshot) {
       Object.entries(dom.overlays).forEach(([stateKey, el]) => {
         if (!el) return;
-        el.hidden = snapshot.state !== stateKey;
+        const active = snapshot.state === stateKey;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-hidden', String(!active));
+        if ('inert' in el) {
+          el.inert = !active;
+        }
       });
 
       if (snapshot.state === GAME_STATES.LEVEL_SELECT) {
         renderLevelCards(snapshot);
+      }
+
+      if (snapshot.state === GAME_STATES.SETTINGS) {
+        syncSettingsControls(snapshot.settings);
       }
 
       if (snapshot.state === GAME_STATES.LEVEL_COMPLETE) {
@@ -138,61 +176,85 @@
     const engine = new GyroforgeEngine({
       input,
       renderer,
+      audio,
       onStateChange: syncOverlays,
       onHudUpdate: syncHud,
     });
 
-    document.getElementById('btn-start')?.addEventListener('click', () => {
-      engine.startNewOrResume();
-    });
+    function bindClick(id, handler) {
+      document.getElementById(id)?.addEventListener('click', () => {
+        audio.playClick();
+        handler();
+      });
+    }
 
-    document.getElementById('btn-open-select')?.addEventListener('click', () => {
-      engine.setState(GAME_STATES.LEVEL_SELECT);
-    });
+    // Main Menu & Navigation Buttons
+    bindClick('btn-start', () => engine.startNewOrResume());
+    bindClick('btn-open-select', () => engine.setState(GAME_STATES.LEVEL_SELECT));
+    bindClick('btn-open-settings', () => engine.setState(GAME_STATES.SETTINGS));
+    bindClick('btn-exit', () => engine.exitSession());
 
-    document.getElementById('btn-levels')?.addEventListener('click', () => {
-      engine.setState(GAME_STATES.LEVEL_SELECT);
-    });
-
-    document.getElementById('btn-close-select')?.addEventListener('click', () => {
-      engine.setState(GAME_STATES.MENU);
-    });
-
-    document.getElementById('btn-pause')?.addEventListener('click', () => {
+    // Header Actions
+    bindClick('btn-levels', () => engine.setState(GAME_STATES.LEVEL_SELECT));
+    bindClick('btn-pause', () => {
       if (engine.state === GAME_STATES.PLAYING || engine.state === GAME_STATES.PAUSED) {
         engine.togglePause();
       } else {
         engine.startNewOrResume();
       }
     });
+    bindClick('btn-reset', () => engine.resetCurrentLevel());
 
-    document.getElementById('btn-reset')?.addEventListener('click', () => {
-      engine.resetCurrentLevel();
+    // Level Select Back
+    bindClick('btn-close-select', () => engine.returnToPreviousScreen());
+
+    // Settings Controls
+    dom.settingSteam?.addEventListener('change', (e) => {
+      audio.playClick();
+      engine.updateSettings({ steamFx: e.target.value });
     });
 
-    document.getElementById('btn-resume')?.addEventListener('click', () => {
-      engine.togglePause();
+    dom.settingGlow?.addEventListener('change', (e) => {
+      audio.playClick();
+      engine.updateSettings({ glowQuality: e.target.value });
     });
 
-    document.getElementById('btn-pause-levels')?.addEventListener('click', () => {
-      engine.setState(GAME_STATES.LEVEL_SELECT);
+    bindClick('setting-pointer', () => {
+      engine.updateSettings({ pointerControl: !engine.settings.pointerControl });
     });
 
-    document.getElementById('btn-pause-menu')?.addEventListener('click', () => {
-      engine.setState(GAME_STATES.MENU);
+    bindClick('setting-sound', () => {
+      const nextSound = !engine.settings.soundEnabled;
+      engine.updateSettings({ soundEnabled: nextSound });
+      if (nextSound) {
+        audio.playClick();
+      }
     });
 
-    document.getElementById('btn-next-level')?.addEventListener('click', () => {
-      engine.advanceToNextLevel();
-    });
+    bindClick('btn-reset-settings', () => engine.resetSettings());
+    bindClick('btn-reset-progress', () => engine.resetProgress());
+    bindClick('btn-close-settings', () => engine.returnToPreviousScreen());
 
-    document.getElementById('btn-replay-level')?.addEventListener('click', () => {
-      engine.resetCurrentLevel();
-    });
+    // Exit Standby
+    bindClick('btn-reignite', () => engine.setState(GAME_STATES.MENU));
 
+    // Pause Overlay
+    bindClick('btn-resume', () => engine.togglePause());
+    bindClick('btn-pause-levels', () => engine.setState(GAME_STATES.LEVEL_SELECT));
+    bindClick('btn-pause-settings', () => engine.setState(GAME_STATES.SETTINGS));
+    bindClick('btn-pause-menu', () => engine.setState(GAME_STATES.MENU));
+
+    // Complete Overlay
+    bindClick('btn-next-level', () => engine.advanceToNextLevel());
+    bindClick('btn-replay-level', () => engine.resetCurrentLevel());
+    bindClick('btn-complete-menu', () => engine.setState(GAME_STATES.MENU));
+
+    // Responsive HiDPI canvas resize
     const handleResize = () => renderer.resize();
     window.addEventListener('resize', handleResize);
 
+    // Sync initial settings display & boot game loop
+    syncSettingsControls(engine.settings);
     engine.start();
   }
 

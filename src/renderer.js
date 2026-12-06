@@ -5,7 +5,7 @@
   'use strict';
 
   const GYROFORGE = (global.GYROFORGE = global.GYROFORGE || {});
-  const { GAME_CONFIG, THEME } = GYROFORGE;
+  const { GAME_CONFIG, GAME_STATES, THEME } = GYROFORGE;
 
   const METAL_PALETTES = Object.freeze({
     brass: {
@@ -42,6 +42,7 @@
       this.logicalWidth = GAME_CONFIG.logicalWidth;
       this.logicalHeight = GAME_CONFIG.logicalHeight;
       this.dpr = 1;
+      this.glowScale = 1;
 
       this.resize();
     }
@@ -55,22 +56,154 @@
 
     render(scene) {
       const { ctx, logicalWidth: w, logicalHeight: h, dpr } = this;
+      this.glowScale = scene.settings?.glowQuality === 'standard' ? 0.45 : 1;
+      const isMenuBackdrop =
+        scene.state === GAME_STATES.MENU ||
+        scene.state === GAME_STATES.LEVEL_SELECT ||
+        scene.state === GAME_STATES.SETTINGS ||
+        scene.state === GAME_STATES.EXITED;
 
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       this._drawBackdrop(ctx, w, h, scene.level, scene.time);
       this._drawGears(ctx, scene.gears, 'back');
-      this._drawConduits(ctx, scene.nodes, scene.time);
-      this._drawGears(ctx, scene.gears, 'mid');
-      this._drawArenaFrame(ctx, w, h, scene.level);
-      this._drawPillars(ctx, scene.level.pillars);
-      this._drawVents(ctx, scene.level.vents);
-      this._drawNodes(ctx, scene.nodes, scene.time);
-      this._drawParticles(ctx, scene.particles);
-      this._drawShockwaves(ctx, scene.shockwaves);
-      this._drawPlayer(ctx, scene.player, scene.time);
+
+      if (isMenuBackdrop) {
+        this._drawMenuGyroscope(
+          ctx,
+          w * 0.5,
+          h * 0.5,
+          scene.time,
+          scene.state === GAME_STATES.EXITED
+        );
+        this._drawParticles(ctx, scene.particles);
+        this._drawArenaFrame(ctx, w, h, scene.level);
+      } else {
+        this._drawConduits(ctx, scene.nodes, scene.time);
+        this._drawGears(ctx, scene.gears, 'mid');
+        this._drawArenaFrame(ctx, w, h, scene.level);
+        this._drawPillars(ctx, scene.level.pillars);
+        this._drawVents(ctx, scene.level.vents);
+        this._drawNodes(ctx, scene.nodes, scene.time);
+        this._drawParticles(ctx, scene.particles);
+        this._drawShockwaves(ctx, scene.shockwaves);
+        this._drawPlayer(ctx, scene.player, scene.time);
+      }
+
       this._drawVignette(ctx, w, h);
+
+      ctx.restore();
+    }
+
+    _drawMenuGyroscope(ctx, cx, cy, time, isStandby) {
+      const dim = isStandby ? 0.35 : 1;
+      const t = isStandby ? 0.4 : time;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.globalAlpha = dim;
+
+      // Ambient warm brass & cyan furnace core glow
+      const coreGlow = ctx.createRadialGradient(0, 0, 24, 0, 0, 340);
+      coreGlow.addColorStop(0, isStandby ? 'rgba(86, 97, 117, 0.2)' : 'rgba(255, 155, 56, 0.24)');
+      coreGlow.addColorStop(0.45, 'rgba(77, 232, 224, 0.08)');
+      coreGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 340, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Planetary spur gears orbiting the gyroscope
+      const planetCount = 4;
+      const orbitR = 252;
+      for (let i = 0; i < planetCount; i += 1) {
+        const a = t * 0.14 + (i * Math.PI * 2) / planetCount;
+        this._drawSingleGear(
+          ctx,
+          {
+            x: Math.cos(a) * orbitR,
+            y: Math.sin(a) * orbitR,
+            radius: 56,
+            teeth: 12,
+            angle: -t * 0.72 + i,
+            metal: i % 2 === 0 ? 'copper' : 'brass',
+          },
+          0.78
+        );
+      }
+
+      // Outer calibrated azimuth brass ring with degree ticks
+      ctx.save();
+      ctx.rotate(t * 0.12);
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(0, 0, 265, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = THEME.brassHighlight;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 48; i += 1) {
+        const ta = (i * Math.PI * 2) / 48;
+        const r1 = i % 4 === 0 ? 248 : 254;
+        const r2 = 274;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ta) * r1, Math.sin(ta) * r1);
+        ctx.lineTo(Math.cos(ta) * r2, Math.sin(ta) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Elliptical counter-rotating copper gimbal ring (3D tilt illusion)
+      ctx.save();
+      ctx.rotate(t * 0.25);
+      ctx.scale(1, 0.58 + Math.sin(t * 0.7) * 0.14);
+      ctx.strokeStyle = THEME.copperBright;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(0, 0, 218, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = THEME.brassHighlight;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Second orthogonal gimbal ring (brass)
+      ctx.save();
+      ctx.rotate(-t * 0.31 + Math.PI / 3);
+      ctx.scale(0.62 + Math.cos(t * 0.65) * 0.14, 1);
+      ctx.strokeStyle = THEME.brassBright;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 192, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Inner slotted escapement wheel
+      this._drawSingleGear(
+        ctx,
+        {
+          x: 0,
+          y: 0,
+          radius: 132,
+          teeth: 20,
+          angle: t * 0.4,
+          metal: 'iron',
+        },
+        0.92
+      );
+
+      // Central glowing aether gyroscope core
+      const corePulse = 1 + Math.sin(t * 2.6) * 0.08;
+      const core = ctx.createRadialGradient(0, 0, 4, 0, 0, 48 * corePulse);
+      core.addColorStop(0, '#ffffff');
+      core.addColorStop(0.4, isStandby ? '#6b778c' : THEME.aetherCyan);
+      core.addColorStop(1, 'rgba(16, 127, 138, 0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, 48 * corePulse, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.restore();
     }
@@ -363,9 +496,9 @@
         ctx.save();
         ctx.globalAlpha = alpha * pt.alpha;
         ctx.fillStyle = pt.color;
-        if (pt.glow) {
+        if (pt.glow && this.glowScale > 0) {
           ctx.shadowColor = pt.color;
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = 10 * this.glowScale;
         }
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size * (pt.grow ? 1 + t * 1.4 : 1 - t * 0.35), 0, Math.PI * 2);
@@ -469,7 +602,7 @@
       core.addColorStop(1, THEME.aetherDeep);
       ctx.fillStyle = core;
       ctx.shadowColor = THEME.aetherCyan;
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 14 * this.glowScale;
       ctx.beginPath();
       ctx.arc(0, 0, radius * 0.44, 0, Math.PI * 2);
       ctx.fill();

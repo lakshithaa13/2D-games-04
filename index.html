@@ -8,12 +8,12 @@
 </head>
 <body>
   <div class="forge-shell">
-    <!-- Decorative riveted corner brackets -->
+    <!-- Top Telemetry & Controls Bar -->
     <header class="forge-topbar" aria-label="Game header">
       <div class="brand-lockup">
         <span class="brand-gear" aria-hidden="true"></span>
         <div class="brand-text">
-          <h1>GYROFORGE</h1>
+          <span class="brand-wordmark">GYROFORGE</span>
           <p class="subtitle">CLOCKWORK &amp; AETHER ENGINE</p>
         </div>
       </div>
@@ -29,7 +29,7 @@
         </div>
         <div class="gauge-pill">
           <span class="gauge-label">STATE</span>
-          <span id="hud-state" class="gauge-value">STANDBY</span>
+          <span id="hud-state" class="gauge-value">MENU</span>
         </div>
       </div>
 
@@ -40,7 +40,7 @@
         <button id="btn-pause" class="brass-btn" type="button" title="Pause / Resume (P or Esc)">
           Pause
         </button>
-        <button id="btn-reset" class="brass-btn brass-btn--ember" type="button" title="Reset Chamber (R)">
+        <button id="btn-reset" class="brass-btn brass-btn--copper" type="button" title="Reset Chamber (R)">
           Reset
         </button>
       </div>
@@ -55,50 +55,169 @@
       <div class="canvas-stage" id="canvas-stage">
         <canvas id="game-canvas" width="1280" height="720" aria-label="GYROFORGE 2D Game Canvas"></canvas>
 
-        <!-- Title / Menu Overlay -->
-        <section id="overlay-menu" class="forge-overlay is-visible" aria-label="Main Menu">
-          <div class="overlay-plate">
+        <!-- Main Menu Overlay -->
+        <section id="overlay-menu" class="forge-overlay is-active" aria-label="Main Menu">
+          <div class="menu-gyro-halo" aria-hidden="true">
+            <span class="halo-ring halo-ring--outer"></span>
+            <span class="halo-ring halo-ring--mid"></span>
+            <span class="halo-ring halo-ring--inner"></span>
+          </div>
+
+          <div class="overlay-plate overlay-plate--menu">
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+
             <div class="plate-emblem" aria-hidden="true"></div>
-            <p class="plate-kicker">FOUNDATION BUILD &bull; 5 CHAMBERS</p>
-            <h2 class="plate-title">GYROFORGE</h2>
+            <p class="plate-kicker">INDUSTRIAL FOUNDRY &bull; FIVE CHAMBERS</p>
+            <h1 class="title-metallic" data-text="GYROFORGE">GYROFORGE</h1>
             <p class="plate-desc">
               Pilot the gyroscopic core through five clockwork chambers.
-              Attune every glowing Aether Node while navigating live brass gearworks.
+              Synchronize every Aether Node amidst live brass and copper machinery.
             </p>
-            <div class="overlay-actions">
-              <button id="btn-start" class="brass-btn brass-btn--primary" type="button">
-                Ignite Core
+
+            <nav class="menu-stack" aria-label="Main Menu Actions">
+              <button id="btn-start" class="brass-btn brass-btn--primary menu-btn" type="button">
+                <span class="menu-btn__icon" aria-hidden="true">&#9654;</span>
+                <span>Play</span>
               </button>
-              <button id="btn-open-select" class="brass-btn" type="button">
-                Select Chamber
+              <button id="btn-open-select" class="brass-btn menu-btn" type="button">
+                <span class="menu-btn__icon" aria-hidden="true">&#9881;</span>
+                <span>Level Select</span>
               </button>
-            </div>
+              <button id="btn-open-settings" class="brass-btn menu-btn" type="button">
+                <span class="menu-btn__icon" aria-hidden="true">&#9874;</span>
+                <span>Settings</span>
+              </button>
+              <button id="btn-exit" class="brass-btn brass-btn--copper menu-btn" type="button">
+                <span class="menu-btn__icon" aria-hidden="true">&#9211;</span>
+                <span>Exit</span>
+              </button>
+            </nav>
+
             <div class="controls-legend">
-              <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Propel</span>
-              <span><kbd>Space</kbd> Pulse Boost</span>
+              <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Thrust</span>
+              <span><kbd>Space</kbd> Pulse</span>
               <span><kbd>P</kbd> Pause</span>
-              <span><kbd>R</kbd> Reset</span>
+              <span><kbd>1</kbd>&ndash;<kbd>5</kbd> Chambers</span>
             </div>
           </div>
         </section>
 
-        <!-- Level Select Overlay (Exactly 5 Levels) -->
-        <section id="overlay-levels" class="forge-overlay" aria-label="Chamber Selection" hidden>
+        <!-- 5-Level Select Overlay -->
+        <section id="overlay-levels" class="forge-overlay" aria-label="Level Selection" aria-hidden="true">
           <div class="overlay-plate overlay-plate--wide">
-            <p class="plate-kicker">SELECT CHAMBER</p>
-            <h2 class="plate-title">Five Forge Sectors</h2>
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <p class="plate-kicker">CHAMBER DIRECTORY</p>
+            <h2 class="plate-title">Select Level</h2>
+            <p class="plate-desc plate-desc--compact">
+              Choose any of the five forge sectors to deploy the gyro-core.
+            </p>
             <div id="level-grid" class="level-grid" role="list"></div>
             <div class="overlay-actions">
               <button id="btn-close-select" class="brass-btn" type="button">
+                Back to Menu
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings Overlay -->
+        <section id="overlay-settings" class="forge-overlay" aria-label="Settings" aria-hidden="true">
+          <div class="overlay-plate overlay-plate--settings">
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <p class="plate-kicker">CALIBRATION CONSOLE</p>
+            <h2 class="plate-title">Settings</h2>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Steam &amp; Ember FX</span>
+                  <span class="setting-help">Controls vent steam and thruster particles</span>
+                </div>
+                <select id="setting-steam" class="brass-select" aria-label="Steam and Ember FX">
+                  <option value="full">Full</option>
+                  <option value="reduced">Reduced</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Aether Glow</span>
+                  <span class="setting-help">Bloom intensity for energy cores and nodes</span>
+                </div>
+                <select id="setting-glow" class="brass-select" aria-label="Aether Glow">
+                  <option value="high">High</option>
+                  <option value="standard">Standard</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Pointer Thrust</span>
+                  <span class="setting-help">Steer core toward mouse or touch hold</span>
+                </div>
+                <button id="setting-pointer" class="brass-toggle" type="button" aria-pressed="true">
+                  Enabled
+                </button>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-meta">
+                  <span class="setting-name">Clockwork Audio</span>
+                  <span class="setting-help">Synthesized mechanical clicks &amp; chimes</span>
+                </div>
+                <button id="setting-sound" class="brass-toggle" type="button" aria-pressed="true">
+                  Enabled
+                </button>
+              </div>
+            </div>
+
+            <div class="overlay-actions">
+              <button id="btn-reset-settings" class="brass-btn" type="button">
+                Defaults
+              </button>
+              <button id="btn-reset-progress" class="brass-btn brass-btn--copper" type="button">
+                Clear Progress
+              </button>
+              <button id="btn-close-settings" class="brass-btn brass-btn--primary" type="button">
                 Back
               </button>
             </div>
           </div>
         </section>
 
-        <!-- Pause Overlay -->
-        <section id="overlay-pause" class="forge-overlay" aria-label="Paused" hidden>
+        <!-- Exit / Standby Overlay -->
+        <section id="overlay-exit" class="forge-overlay" aria-label="Forge Standby" aria-hidden="true">
           <div class="overlay-plate">
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <p class="plate-kicker">GYROSCOPE LOCKED</p>
+            <h2 class="plate-title">Forge Powered Down</h2>
+            <p class="plate-desc">
+              Steam valves sealed and core turbines placed in safe standby.
+              You may close this window or re-ignite the forge below.
+            </p>
+            <div class="overlay-actions">
+              <button id="btn-reignite" class="brass-btn brass-btn--primary" type="button">
+                Re-Ignite Forge
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section id="overlay-pause" class="forge-overlay" aria-label="Paused" aria-hidden="true">
+          <div class="overlay-plate">
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
             <p class="plate-kicker">GYROSCOPIC LOCK</p>
             <h2 class="plate-title">Engine Paused</h2>
             <p class="plate-desc">Clockwork mechanisms held in suspension.</p>
@@ -107,9 +226,12 @@
                 Resume
               </button>
               <button id="btn-pause-levels" class="brass-btn" type="button">
-                Chambers
+                Level Select
               </button>
-              <button id="btn-pause-menu" class="brass-btn" type="button">
+              <button id="btn-pause-settings" class="brass-btn" type="button">
+                Settings
+              </button>
+              <button id="btn-pause-menu" class="brass-btn brass-btn--copper" type="button">
                 Main Menu
               </button>
             </div>
@@ -117,8 +239,11 @@
         </section>
 
         <!-- Chamber Complete Overlay -->
-        <section id="overlay-complete" class="forge-overlay" aria-label="Chamber Attuned" hidden>
+        <section id="overlay-complete" class="forge-overlay" aria-label="Chamber Attuned" aria-hidden="true">
           <div class="overlay-plate">
+            <div class="plate-rivets" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
             <p class="plate-kicker">RESONANCE ACHIEVED</p>
             <h2 id="complete-title" class="plate-title">Chamber Attuned</h2>
             <p id="complete-desc" class="plate-desc">All Aether Nodes synchronized.</p>
@@ -128,6 +253,9 @@
               </button>
               <button id="btn-replay-level" class="brass-btn" type="button">
                 Replay
+              </button>
+              <button id="btn-complete-menu" class="brass-btn" type="button">
+                Main Menu
               </button>
             </div>
           </div>
@@ -142,6 +270,7 @@
   </div>
 
   <script defer src="src/config.js"></script>
+  <script defer src="src/audio.js"></script>
   <script defer src="src/input.js"></script>
   <script defer src="src/levels.js"></script>
   <script defer src="src/renderer.js"></script>

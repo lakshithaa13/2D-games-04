@@ -9,6 +9,8 @@
   const GAME_STATES = Object.freeze({
     MENU: 'MENU',
     LEVEL_SELECT: 'LEVEL_SELECT',
+    SETTINGS: 'SETTINGS',
+    EXITED: 'EXITED',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
     LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -55,7 +57,15 @@
     }),
   });
 
+  const DEFAULT_SETTINGS = Object.freeze({
+    steamFx: 'full', // 'full' | 'reduced' | 'off'
+    glowQuality: 'high', // 'high' | 'standard'
+    pointerControl: true,
+    soundEnabled: true,
+  });
+
   GYROFORGE.GAME_STATES = GAME_STATES;
   GYROFORGE.THEME = THEME;
   GYROFORGE.GAME_CONFIG = GAME_CONFIG;
+  GYROFORGE.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 })(window);

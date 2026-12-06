@@ -9,10 +9,35 @@
     GAME_CONFIG,
     GAME_STATES,
     THEME,
+    DEFAULT_SETTINGS,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
   } = GYROFORGE;
+
+  const SETTINGS_STORAGE_KEY = 'gyroforge_settings_v1';
+
+  function loadStoredSettings() {
+    try {
+      const raw = global.localStorage?.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return { ...DEFAULT_SETTINGS };
+      const parsed = JSON.parse(raw);
+      return {
+        ...DEFAULT_SETTINGS,
+        ...(parsed && typeof parsed === 'object' ? parsed : {}),
+      };
+    } catch {
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  function saveStoredSettings(settings) {
+    try {
+      global.localStorage?.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }
 
   class GyroforgeEngine {
     /**
@@ -22,17 +47,23 @@
      * @param {(snapshot: Object) => void} [options.onStateChange]
      * @param {(snapshot: Object) => void} [options.onHudUpdate]
      */
-    constructor({ input, renderer, onStateChange, onHudUpdate }) {
+    constructor({ input, renderer, audio, onStateChange, onHudUpdate }) {
       validateLevelArchitecture();
 
       this.input = input;
       this.renderer = renderer;
+      this.audio = audio || null;
       this.onStateChange = onStateChange || (() => {});
       this.onHudUpdate = onHudUpdate || (() => {});
 
       this.state = GAME_STATES.MENU;
+      this.returnState = GAME_STATES.MENU;
       this.levelIndex = 0;
       this.clearedLevels = new Set();
+      this.settings = loadStoredSettings();
+      if (this.audio) {
+        this.audio.setEnabled(this.settings.soundEnabled);
+      }
 
       this.time = 0;
       this.lastFrameTime = 0;
@@ -112,9 +143,53 @@
 
     setState(nextState) {
       if (this.state === nextState) return;
+      if (
+        nextState === GAME_STATES.SETTINGS ||
+        nextState === GAME_STATES.LEVEL_SELECT
+      ) {
+        if (this.state === GAME_STATES.MENU || this.state === GAME_STATES.PAUSED) {
+          this.returnState = this.state;
+        }
+      }
       this.state = nextState;
       this._emitState();
       this._emitHud();
+    }
+
+    returnToPreviousScreen() {
+      const target =
+        this.returnState === GAME_STATES.PAUSED ? GAME_STATES.PAUSED : GAME_STATES.MENU;
+      this.setState(target);
+    }
+
+    updateSettings(partial) {
+      this.settings = {
+        ...this.settings,
+        ...partial,
+      };
+      saveStoredSettings(this.settings);
+      if (this.audio) {
+        this.audio.setEnabled(this.settings.soundEnabled);
+      }
+      if (this.settings.steamFx === 'off') {
+        this.particles = [];
+      }
+      this._emitState();
+    }
+
+    resetSettings() {
+      this.updateSettings({ ...DEFAULT_SETTINGS });
+    }
+
+    resetProgress() {
+      this.clearedLevels.clear();
+      this.loadLevel(0, false);
+      this._emitState();
+      this._emitHud();
+    }
+
+    exitSession() {
+      this.setState(GAME_STATES.EXITED);
     }
 
     startNewOrResume() {
@@ -155,7 +230,12 @@
       if (this.input.wasKeyJustPressed('KeyP') || this.input.wasKeyJustPressed('Escape')) {
         if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
           this.togglePause();
-        } else if (this.state === GAME_STATES.LEVEL_SELECT) {
+        } else if (
+          this.state === GAME_STATES.LEVEL_SELECT ||
+          this.state === GAME_STATES.SETTINGS
+        ) {
+          this.returnToPreviousScreen();
+        } else if (this.state === GAME_STATES.EXITED) {
           this.setState(GAME_STATES.MENU);
         }
       }
@@ -173,7 +253,7 @@
     }
 
     _update(dt) {
-      if (this.state === GAME_STATES.PAUSED) {
+      if (this.state === GAME_STATES.PAUSED || this.state === GAME_STATES.EXITED) {
         return;
       }
 
@@ -210,7 +290,12 @@
       let ay = move.y * cfg.acceleration;
 
       const pointer = this.input.getPointerState();
-      if (pointer.active && move.x === 0 && move.y === 0) {
+      if (
+        this.settings.pointerControl &&
+        pointer.active &&
+        move.x === 0 &&
+        move.y === 0
+      ) {
         const dx = pointer.x - player.x;
         const dy = pointer.y - player.y;
         const dist = Math.hypot(dx, dy);
@@ -240,6 +325,7 @@
           color: THEME.aetherCyan,
         });
         this._spawnBurst(player.x, player.y, THEME.aetherCyan, 12);
+        this.audio?.playPulse();
       }
 
       player.vx += ax * dt;
@@ -367,6 +453,7 @@
               color: THEME.aetherCyan,
             });
             this._spawnBurst(node.x, node.y, THEME.aetherCyan, 16);
+            this.audio?.playAttune();
           }
         }
         if (node.attuned) {
@@ -384,8 +471,10 @@
     }
 
     _updateSteamVents(level, dt) {
+      if (this.settings.steamFx === 'off') return;
+      const rateMultiplier = this.settings.steamFx === 'reduced' ? 2.2 : 1;
       this.steamTimer += dt;
-      if (this.steamTimer < GAME_CONFIG.particles.steamRate) return;
+      if (this.steamTimer < GAME_CONFIG.particles.steamRate * rateMultiplier) return;
       this.steamTimer = 0;
 
       for (const vent of level.vents) {
@@ -431,7 +520,9 @@
     }
 
     _spawnBurst(x, y, color, count) {
-      for (let i = 0; i < count; i += 1) {
+      if (this.settings.steamFx === 'off') return;
+      const actualCount = this.settings.steamFx === 'reduced' ? Math.ceil(count * 0.5) : count;
+      for (let i = 0; i < actualCount; i += 1) {
         const a = (Math.PI * 2 * i) / count + Math.random() * 0.25;
         const spd = 70 + Math.random() * 140;
         this._spawnParticle({
@@ -450,6 +541,7 @@
     }
 
     _spawnParticle(particle) {
+      if (this.settings.steamFx === 'off') return;
       if (this.particles.length >= GAME_CONFIG.particles.maxCount) {
         this.particles.shift();
       }
@@ -459,6 +551,8 @@
     _render() {
       const level = getLevelByIndex(this.levelIndex);
       this.renderer.render({
+        state: this.state,
+        settings: this.settings,
         time: this.time,
         level,
         gears: this.gears,
@@ -480,6 +574,7 @@
         attunedCount,
         totalNodes: this.nodes.length,
         clearedLevels: new Set(this.clearedLevels),
+        settings: { ...this.settings },
       };
     }
 
