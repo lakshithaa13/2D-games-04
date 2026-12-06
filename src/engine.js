@@ -10,6 +10,7 @@
     GAME_STATES,
     THEME,
     DEFAULT_SETTINGS,
+    Camera2D,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -70,7 +71,15 @@
       this.rafId = null;
 
       this.steamTimer = 0;
+      this.emberTimer = 0;
       this.trailTimer = 0;
+
+      this.camera = new Camera2D({
+        viewWidth: GAME_CONFIG.logicalWidth,
+        viewHeight: GAME_CONFIG.logicalHeight,
+        worldWidth: GAME_CONFIG.worldWidth,
+        worldHeight: GAME_CONFIG.worldHeight,
+      });
 
       this.gears = [];
       this.nodes = [];
@@ -125,6 +134,7 @@
       this.particles = [];
       this.shockwaves = [];
       this.steamTimer = 0;
+      this.emberTimer = 0;
       this.trailTimer = 0;
 
       this.player.x = level.spawn.x;
@@ -133,6 +143,12 @@
       this.player.vy = 0;
       this.player.spinAngle = 0;
       this.player.pulseCooldown = 0;
+
+      this.camera.setWorldSize(
+        level.worldWidth || GAME_CONFIG.worldWidth,
+        level.worldHeight || GAME_CONFIG.worldHeight
+      );
+      this.camera.snapTo(this.player.x, this.player.y);
 
       if (enterPlaying) {
         this.setState(GAME_STATES.PLAYING);
@@ -265,15 +281,18 @@
       }
 
       this._updateSteamVents(level, dt);
+      this._updateForgeEmbers(level, dt);
       this._updateParticles(dt);
       this._updateShockwaves(dt);
 
       if (this.state !== GAME_STATES.PLAYING) {
         this.player.spinAngle += 1.4 * dt;
+        this.camera.update(this.player.x, this.player.y, dt);
         return;
       }
 
       this._updatePlayer(level, dt);
+      this.camera.update(this.player.x, this.player.y, dt);
       this._checkNodes();
     }
 
@@ -296,8 +315,10 @@
         move.x === 0 &&
         move.y === 0
       ) {
-        const dx = pointer.x - player.x;
-        const dy = pointer.y - player.y;
+        const worldPointerX = pointer.x + this.camera.x;
+        const worldPointerY = pointer.y + this.camera.y;
+        const dx = worldPointerX - player.x;
+        const dy = worldPointerY - player.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 12) {
           ax = (dx / dist) * cfg.acceleration;
@@ -325,7 +346,22 @@
           color: THEME.aetherCyan,
         });
         this._spawnBurst(player.x, player.y, THEME.aetherCyan, 12);
+        this.camera.addShake(4.5, 0.16);
         this.audio?.playPulse();
+      }
+
+      // Conveyor belt traction impulse
+      const conveyors = level.conveyors || [];
+      for (const conv of conveyors) {
+        if (
+          player.x >= conv.x &&
+          player.x <= conv.x + conv.w &&
+          player.y >= conv.y &&
+          player.y <= conv.y + conv.h
+        ) {
+          player.vx += conv.dirX * conv.speed * 3.2 * dt;
+          player.vy += conv.dirY * conv.speed * 3.2 * dt;
+        }
       }
 
       player.vx += ax * dt;
@@ -346,10 +382,12 @@
       player.y += player.vy * dt;
       player.spinAngle += (1.8 + speed * 0.015) * dt;
 
-      const minX = GAME_CONFIG.arenaPadding + player.radius + 6;
-      const maxX = GAME_CONFIG.logicalWidth - GAME_CONFIG.arenaPadding - player.radius - 6;
-      const minY = GAME_CONFIG.arenaPadding + player.radius + 6;
-      const maxY = GAME_CONFIG.logicalHeight - GAME_CONFIG.arenaPadding - player.radius - 6;
+      const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
+      const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
+      const minX = GAME_CONFIG.arenaPadding + player.radius + 7;
+      const maxX = worldW - GAME_CONFIG.arenaPadding - player.radius - 7;
+      const minY = GAME_CONFIG.arenaPadding + player.radius + 7;
+      const maxY = worldH - GAME_CONFIG.arenaPadding - player.radius - 7;
 
       if (player.x < minX) {
         player.x = minX;
@@ -367,8 +405,9 @@
         player.vy = -Math.abs(player.vy) * 0.35;
       }
 
-      for (const pillar of level.pillars) {
-        this._resolveCircleRectCollision(player, pillar);
+      const solids = [...(level.pillars || []), ...(level.platforms || [])];
+      for (const rect of solids) {
+        this._resolveCircleRectCollision(player, rect);
       }
 
       if (speed > 45) {
@@ -453,6 +492,7 @@
               color: THEME.aetherCyan,
             });
             this._spawnBurst(node.x, node.y, THEME.aetherCyan, 16);
+            this.camera.addShake(5.5, 0.2);
             this.audio?.playAttune();
           }
         }
@@ -494,6 +534,39 @@
           grow: true,
         });
       }
+    }
+
+    _updateForgeEmbers(level, dt) {
+      if (this.settings.steamFx === 'off') return;
+      const rateMultiplier = this.settings.steamFx === 'reduced' ? 2.4 : 1;
+      this.emberTimer += dt;
+      if (this.emberTimer < GAME_CONFIG.particles.emberRate * rateMultiplier) return;
+      this.emberTimer = 0;
+
+      const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
+      const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
+      const inMenu =
+        this.state === GAME_STATES.MENU ||
+        this.state === GAME_STATES.LEVEL_SELECT ||
+        this.state === GAME_STATES.SETTINGS;
+
+      const spawnX = inMenu
+        ? Math.random() * GAME_CONFIG.logicalWidth
+        : Math.random() * worldW;
+      const spawnY = inMenu ? GAME_CONFIG.logicalHeight - 20 : worldH - 40;
+
+      this._spawnParticle({
+        x: spawnX,
+        y: spawnY,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -(32 + Math.random() * 48),
+        size: 1.8 + Math.random() * 2.2,
+        maxLife: 1.8 + Math.random() * 1.4,
+        color: Math.random() > 0.3 ? THEME.amberGlow : THEME.brassHighlight,
+        alpha: 0.72,
+        glow: true,
+        grow: false,
+      });
     }
 
     _updateParticles(dt) {
@@ -553,6 +626,7 @@
       this.renderer.render({
         state: this.state,
         settings: this.settings,
+        camera: this.camera.getRenderPosition(),
         time: this.time,
         level,
         gears: this.gears,

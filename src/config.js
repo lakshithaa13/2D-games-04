@@ -37,7 +37,9 @@
   const GAME_CONFIG = Object.freeze({
     logicalWidth: 1280,
     logicalHeight: 720,
-    arenaPadding: 34,
+    worldWidth: 1600,
+    worldHeight: 900,
+    arenaPadding: 40,
     maxDeltaSeconds: 0.05,
     totalLevels: 5,
 
@@ -52,8 +54,9 @@
     }),
 
     particles: Object.freeze({
-      maxCount: 220,
+      maxCount: 260,
       steamRate: 0.14,
+      emberRate: 0.18,
     }),
   });
 

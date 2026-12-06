@@ -1,5 +1,6 @@
 /**
  * GYROFORGE — Dark Steampunk Canvas 2D Rendering System
+ * Layered industrial backgrounds, lighting, shadows, gears, platforms, conveyors & gyroscopes.
  */
 (function initRenderer(global) {
   'use strict';
@@ -55,8 +56,10 @@
     }
 
     render(scene) {
-      const { ctx, logicalWidth: w, logicalHeight: h, dpr } = this;
+      const { ctx, logicalWidth: vw, logicalHeight: vh, dpr } = this;
       this.glowScale = scene.settings?.glowQuality === 'standard' ? 0.45 : 1;
+
+      const cam = scene.camera || { x: 0, y: 0 };
       const isMenuBackdrop =
         scene.state === GAME_STATES.MENU ||
         scene.state === GAME_STATES.LEVEL_SELECT ||
@@ -66,34 +69,407 @@
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      this._drawBackdrop(ctx, w, h, scene.level, scene.time);
-      this._drawGears(ctx, scene.gears, 'back');
+      // Layer 0 & 1: Parallax Industrial Forge Backdrop + Volumetric Light Shafts
+      this._drawIndustrialParallax(ctx, vw, vh, cam, scene.level, scene.time);
 
       if (isMenuBackdrop) {
         this._drawMenuGyroscope(
           ctx,
-          w * 0.5,
-          h * 0.5,
+          vw * 0.5,
+          vh * 0.5,
           scene.time,
           scene.state === GAME_STATES.EXITED
         );
         this._drawParticles(ctx, scene.particles);
-        this._drawArenaFrame(ctx, w, h, scene.level);
       } else {
+        // World Space Layer (1.0x Camera)
+        ctx.save();
+        ctx.translate(-cam.x, -cam.y);
+
+        const ww = scene.level.worldWidth || vw;
+        const wh = scene.level.worldHeight || vh;
+
+        this._drawWorldFloor(ctx, ww, wh, scene.level);
+        this._drawFurnaces(ctx, scene.level.furnaces || [], scene.time);
+        this._drawGears(ctx, scene.gears, 'back');
+        this._drawGyroscopes(ctx, scene.level.gyroscopes || [], scene.time);
+        this._drawConveyors(ctx, scene.level.conveyors || [], scene.time);
         this._drawConduits(ctx, scene.nodes, scene.time);
         this._drawGears(ctx, scene.gears, 'mid');
-        this._drawArenaFrame(ctx, w, h, scene.level);
-        this._drawPillars(ctx, scene.level.pillars);
-        this._drawVents(ctx, scene.level.vents);
+        this._drawArenaFrame(ctx, ww, wh, scene.level);
+        this._drawPlatforms(ctx, scene.level.platforms || [], scene.level.accentColor);
+        this._drawPillars(ctx, scene.level.pillars || []);
+        this._drawVents(ctx, scene.level.vents || []);
         this._drawNodes(ctx, scene.nodes, scene.time);
         this._drawParticles(ctx, scene.particles);
         this._drawShockwaves(ctx, scene.shockwaves);
         this._drawPlayer(ctx, scene.player, scene.time);
+
+        ctx.restore();
       }
 
-      this._drawVignette(ctx, w, h);
+      this._drawLightingAndVignette(ctx, vw, vh, scene.level, scene.time, isMenuBackdrop);
 
       ctx.restore();
+    }
+
+    _drawIndustrialParallax(ctx, vw, vh, cam, level, time) {
+      // Base obsidian steel gradient
+      const baseGrad = ctx.createLinearGradient(0, 0, vw, vh);
+      baseGrad.addColorStop(0, '#07090d');
+      baseGrad.addColorStop(0.5, '#10141c');
+      baseGrad.addColorStop(1, '#06080b');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, vw, vh);
+
+      // Far parallax structural I-beams & furnace glow bays (0.3x)
+      const farX = -(cam.x * 0.3) % 320;
+      const farY = -(cam.y * 0.3) % 240;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(42, 48, 62, 0.38)';
+      ctx.lineWidth = 14;
+      for (let x = farX; x < vw + 320; x += 320) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, vh);
+        ctx.stroke();
+
+        // Cross truss accents
+        ctx.strokeStyle = 'rgba(217, 172, 89, 0.05)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 10, 0, 20, vh);
+        ctx.strokeStyle = 'rgba(42, 48, 62, 0.38)';
+        ctx.lineWidth = 14;
+      }
+
+      // Subtle distant horizontal girders
+      ctx.strokeStyle = 'rgba(30, 35, 45, 0.5)';
+      ctx.lineWidth = 10;
+      for (let y = farY; y < vh + 240; y += 240) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(vw, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Midground parallax overhead copper pipes & valves (0.55x)
+      const midX = -(cam.x * 0.55) % 480;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(122, 62, 36, 0.25)';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(0, 52);
+      ctx.lineTo(vw, 52);
+      ctx.moveTo(0, vh - 48);
+      ctx.lineTo(vw, vh - 48);
+      ctx.stroke();
+
+      for (let x = midX; x < vw + 480; x += 480) {
+        // Pipe flange collars
+        ctx.fillStyle = 'rgba(159, 117, 49, 0.28)';
+        ctx.fillRect(x - 8, 41, 16, 22);
+        ctx.fillRect(x - 8, vh - 59, 16, 22);
+      }
+      ctx.restore();
+
+      // Volumetric angled light shafts from overhead forge skylights
+      ctx.save();
+      const beamAlpha = 0.045 + Math.sin(time * 0.9) * 0.012;
+      for (let i = 0; i < 3; i += 1) {
+        const bx = 220 + i * 420 - ((cam.x * 0.2) % 420);
+        const beamGrad = ctx.createLinearGradient(bx, 0, bx + 180, vh);
+        beamGrad.addColorStop(0, `rgba(255, 184, 108, ${beamAlpha})`);
+        beamGrad.addColorStop(1, 'rgba(255, 184, 108, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(bx, 0);
+        ctx.lineTo(bx + 130, 0);
+        ctx.lineTo(bx + 320, vh);
+        ctx.lineTo(bx + 110, vh);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Ambient chamber core tint
+      const pulse = 0.9 + Math.sin(time * 1.4) * 0.1;
+      const amb = ctx.createRadialGradient(
+        vw * 0.5,
+        vh * 0.5,
+        40,
+        vw * 0.5,
+        vh * 0.5,
+        620 * pulse
+      );
+      amb.addColorStop(0, level.glowColor);
+      amb.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = amb;
+      ctx.fillRect(0, 0, vw, vh);
+    }
+
+    _drawWorldFloor(ctx, ww, wh, level) {
+      // Arena metal floor slab
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 18, 24, 0.72)';
+      ctx.fillRect(0, 0, ww, wh);
+
+      // Steel plating grid
+      const cell = 80;
+      ctx.strokeStyle = 'rgba(219, 176, 92, 0.065)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = cell; x < ww; x += cell) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, wh);
+      }
+      for (let y = cell; y < wh; y += cell) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(ww, y);
+      }
+      ctx.stroke();
+
+      // Subtle floor intersection rivets
+      ctx.fillStyle = 'rgba(219, 176, 92, 0.09)';
+      for (let x = cell; x < ww; x += cell * 2) {
+        for (let y = cell; y < wh; y += cell * 2) {
+          ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+        }
+      }
+
+      // Drafting rings around world center
+      ctx.strokeStyle = level.accentColor;
+      ctx.globalAlpha = 0.07;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(ww * 0.5, wh * 0.5, 220, 0, Math.PI * 2);
+      ctx.moveTo(ww * 0.5 + 360, wh * 0.5);
+      ctx.arc(ww * 0.5, wh * 0.5, 360, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawFurnaces(ctx, furnaces, time) {
+      for (let i = 0; i < furnaces.length; i += 1) {
+        const f = furnaces[i];
+        const flicker = 0.8 + Math.sin(time * 7 + i * 2.1) * 0.16;
+
+        ctx.save();
+        // Warm molten spill onto floor
+        const spill = ctx.createRadialGradient(
+          f.x + f.w * 0.5,
+          f.y + f.h * 0.5,
+          10,
+          f.x + f.w * 0.5,
+          f.y + f.h * 0.5,
+          Math.max(f.w, 160)
+        );
+        spill.addColorStop(0, `rgba(255, 130, 42, ${0.32 * flicker})`);
+        spill.addColorStop(1, 'rgba(255, 100, 20, 0)');
+        ctx.fillStyle = spill;
+        ctx.fillRect(f.x - 120, f.y - 40, f.w + 240, f.h + 200);
+
+        // Furnace grate housing
+        ctx.fillStyle = '#1b100b';
+        ctx.fillRect(f.x, f.y, f.w, f.h);
+
+        // Glowing ember interior
+        const emberGrad = ctx.createLinearGradient(f.x, f.y, f.x, f.y + f.h);
+        emberGrad.addColorStop(0, '#ff6a1a');
+        emberGrad.addColorStop(0.5, '#ffb347');
+        emberGrad.addColorStop(1, '#a8330d');
+        ctx.globalAlpha = 0.82 * flicker;
+        ctx.fillStyle = emberGrad;
+        ctx.fillRect(f.x + 6, f.y + 5, f.w - 12, f.h - 10);
+        ctx.globalAlpha = 1;
+
+        // Iron grille bars
+        ctx.fillStyle = '#1d2129';
+        for (let gx = f.x + 18; gx < f.x + f.w - 10; gx += 22) {
+          ctx.fillRect(gx, f.y, 6, f.h);
+        }
+
+        ctx.strokeStyle = THEME.copperMid;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(f.x, f.y, f.w, f.h);
+        ctx.restore();
+      }
+    }
+
+    _drawGyroscopes(ctx, gyroscopes, time) {
+      for (let i = 0; i < gyroscopes.length; i += 1) {
+        const g = gyroscopes[i];
+        const t = time * g.speed + i;
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+
+        // Cast ambient shadow rim + illuminated floor pool
+        const lightPool = ctx.createRadialGradient(0, 0, g.radius * 0.2, 0, 0, g.radius * 1.65);
+        lightPool.addColorStop(0, 'rgba(77, 232, 224, 0.16)');
+        lightPool.addColorStop(0.55, 'rgba(255, 155, 56, 0.08)');
+        lightPool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = lightPool;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Recessed turbine well
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#090b10';
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#29303d';
+        ctx.stroke();
+
+        // Brass floor bezel with rivets
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius + 3, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = THEME.brassMid;
+        ctx.stroke();
+
+        // Outer gimbal ring (tilted)
+        ctx.save();
+        ctx.rotate(t);
+        ctx.scale(1, 0.56 + Math.sin(t * 1.3) * 0.16);
+        ctx.strokeStyle = THEME.brassBright;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * 0.84, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Orthogonal copper gimbal ring
+        ctx.save();
+        ctx.rotate(-t * 1.25 + Math.PI / 3);
+        ctx.scale(0.58 + Math.cos(t * 1.1) * 0.15, 1);
+        ctx.strokeStyle = THEME.copperBright;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Central dynamo core
+        const coreR = g.radius * 0.24;
+        const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, coreR);
+        coreGrad.addColorStop(0, '#ffffff');
+        coreGrad.addColorStop(0.5, g.accent || THEME.aetherCyan);
+        coreGrad.addColorStop(1, 'rgba(16, 127, 138, 0.15)');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    _drawConveyors(ctx, conveyors, time) {
+      for (const c of conveyors) {
+        const isHorizontal = Math.abs(c.dirX) >= Math.abs(c.dirY);
+        const dirSign = isHorizontal ? Math.sign(c.dirX) : Math.sign(c.dirY);
+
+        ctx.save();
+
+        // Soft cast drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+        ctx.fillRect(c.x + 6, c.y + 8, c.w, c.h);
+
+        // Conveyor bed
+        ctx.fillStyle = '#151820';
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+
+        // Animated belt treads & directional chevrons (clipped to belt interior)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(c.x + 4, c.y + 4, c.w - 8, c.h - 8);
+        ctx.clip();
+
+        const spacing = 28;
+        const offset = ((time * c.speed * 0.35 * dirSign) % spacing + spacing) % spacing;
+
+        ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
+        ctx.lineWidth = 3;
+
+        if (isHorizontal) {
+          for (let sx = c.x - spacing + offset; sx < c.x + c.w + spacing; sx += spacing) {
+            // Belt cleat
+            ctx.beginPath();
+            ctx.moveTo(sx, c.y + 5);
+            ctx.lineTo(sx, c.y + c.h - 5);
+            ctx.stroke();
+
+            // Glowing chevron arrow
+            ctx.strokeStyle = 'rgba(255, 155, 56, 0.65)';
+            ctx.lineWidth = 2;
+            const cy = c.y + c.h * 0.5;
+            const tip = sx + dirSign * 7;
+            const tail = sx - dirSign * 5;
+            ctx.beginPath();
+            ctx.moveTo(tail, cy - 8);
+            ctx.lineTo(tip, cy);
+            ctx.lineTo(tail, cy + 8);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
+            ctx.lineWidth = 3;
+          }
+        } else {
+          for (let sy = c.y - spacing + offset; sy < c.y + c.h + spacing; sy += spacing) {
+            ctx.beginPath();
+            ctx.moveTo(c.x + 5, sy);
+            ctx.lineTo(c.x + c.w - 5, sy);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 155, 56, 0.65)';
+            ctx.lineWidth = 2;
+            const cx = c.x + c.w * 0.5;
+            const tip = sy + dirSign * 7;
+            const tail = sy - dirSign * 5;
+            ctx.beginPath();
+            ctx.moveTo(cx - 8, tail);
+            ctx.lineTo(cx, tip);
+            ctx.lineTo(cx + 8, tail);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(219, 176, 92, 0.22)';
+            ctx.lineWidth = 3;
+          }
+        }
+        ctx.restore();
+
+        // Heavy metallic side rails
+        ctx.strokeStyle = THEME.brassMid;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+
+        // End roller pulleys with brass axle caps
+        const rollers = isHorizontal
+          ? [
+              [c.x + 10, c.y + c.h * 0.5],
+              [c.x + c.w - 10, c.y + c.h * 0.5],
+            ]
+          : [
+              [c.x + c.w * 0.5, c.y + 10],
+              [c.x + c.w * 0.5, c.y + c.h - 10],
+            ];
+
+        for (const [rx, ry] of rollers) {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+          ctx.fillStyle = THEME.copperMid;
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = THEME.brassHighlight;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
     }
 
     _drawMenuGyroscope(ctx, cx, cy, time, isStandby) {
@@ -104,7 +480,6 @@
       ctx.translate(cx, cy);
       ctx.globalAlpha = dim;
 
-      // Ambient warm brass & cyan furnace core glow
       const coreGlow = ctx.createRadialGradient(0, 0, 24, 0, 0, 340);
       coreGlow.addColorStop(0, isStandby ? 'rgba(86, 97, 117, 0.2)' : 'rgba(255, 155, 56, 0.24)');
       coreGlow.addColorStop(0.45, 'rgba(77, 232, 224, 0.08)');
@@ -114,7 +489,6 @@
       ctx.arc(0, 0, 340, 0, Math.PI * 2);
       ctx.fill();
 
-      // Planetary spur gears orbiting the gyroscope
       const planetCount = 4;
       const orbitR = 252;
       for (let i = 0; i < planetCount; i += 1) {
@@ -133,7 +507,6 @@
         );
       }
 
-      // Outer calibrated azimuth brass ring with degree ticks
       ctx.save();
       ctx.rotate(t * 0.12);
       ctx.strokeStyle = THEME.brassMid;
@@ -155,7 +528,6 @@
       }
       ctx.restore();
 
-      // Elliptical counter-rotating copper gimbal ring (3D tilt illusion)
       ctx.save();
       ctx.rotate(t * 0.25);
       ctx.scale(1, 0.58 + Math.sin(t * 0.7) * 0.14);
@@ -169,7 +541,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Second orthogonal gimbal ring (brass)
       ctx.save();
       ctx.rotate(-t * 0.31 + Math.PI / 3);
       ctx.scale(0.62 + Math.cos(t * 0.65) * 0.14, 1);
@@ -180,7 +551,6 @@
       ctx.stroke();
       ctx.restore();
 
-      // Inner slotted escapement wheel
       this._drawSingleGear(
         ctx,
         {
@@ -194,7 +564,6 @@
         0.92
       );
 
-      // Central glowing aether gyroscope core
       const corePulse = 1 + Math.sin(t * 2.6) * 0.08;
       const core = ctx.createRadialGradient(0, 0, 4, 0, 0, 48 * corePulse);
       core.addColorStop(0, '#ffffff');
@@ -208,48 +577,10 @@
       ctx.restore();
     }
 
-    _drawBackdrop(ctx, w, h, level, time) {
-      const baseGrad = ctx.createLinearGradient(0, 0, w, h);
-      baseGrad.addColorStop(0, '#090b0f');
-      baseGrad.addColorStop(0.5, '#12161e');
-      baseGrad.addColorStop(1, '#08090d');
-      ctx.fillStyle = baseGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      const pulse = 0.88 + Math.sin(time * 1.4) * 0.12;
-      const amb = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, 580 * pulse);
-      amb.addColorStop(0, level.glowColor);
-      amb.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = amb;
-      ctx.fillRect(0, 0, w, h);
-
-      ctx.strokeStyle = 'rgba(219, 176, 92, 0.055)';
-      ctx.lineWidth = 1;
-      const cell = 80;
-
-      ctx.beginPath();
-      for (let x = cell; x < w; x += cell) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-      }
-      for (let y = cell; y < h; y += cell) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-      }
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(77, 232, 224, 0.05)';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.5, 190, 0, Math.PI * 2);
-      ctx.moveTo(w * 0.5 + 310, h * 0.5);
-      ctx.arc(w * 0.5, h * 0.5, 310, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
     _drawGears(ctx, gears, layer) {
       for (const gear of gears) {
         if (gear.layer !== layer) continue;
-        this._drawSingleGear(ctx, gear, layer === 'back' ? 0.42 : 0.72);
+        this._drawSingleGear(ctx, gear, layer === 'back' ? 0.45 : 0.75);
       }
     }
 
@@ -262,6 +593,17 @@
 
       ctx.save();
       ctx.translate(x, y);
+
+      // Subtle gear drop shadow
+      ctx.save();
+      ctx.translate(5, 7);
+      ctx.globalAlpha = alpha * 0.4;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
       ctx.rotate(angle);
       ctx.globalAlpha = alpha;
 
@@ -348,11 +690,11 @@
           ctx.strokeStyle = 'rgba(77, 232, 224, 0.55)';
           ctx.lineWidth = 3.5;
           ctx.shadowColor = THEME.aetherCyan;
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = 12 * this.glowScale;
         } else {
           ctx.setLineDash([8, 10]);
           ctx.lineDashOffset = -time * 24;
-          ctx.strokeStyle = 'rgba(219, 176, 92, 0.16)';
+          ctx.strokeStyle = 'rgba(219, 176, 92, 0.18)';
           ctx.lineWidth = 1.5;
           ctx.shadowBlur = 0;
         }
@@ -369,13 +711,13 @@
 
       ctx.save();
       ctx.strokeStyle = THEME.brassDark;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 8;
       ctx.strokeRect(pad, pad, innerW, innerH);
 
       ctx.strokeStyle = level.accentColor;
-      ctx.globalAlpha = 0.48;
+      ctx.globalAlpha = 0.5;
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(pad + 6, pad + 6, innerW - 12, innerH - 12);
+      ctx.strokeRect(pad + 7, pad + 7, innerW - 14, innerH - 14);
       ctx.globalAlpha = 1;
 
       const corners = [
@@ -386,7 +728,7 @@
       ];
       for (const [cx, cy] of corners) {
         ctx.beginPath();
-        ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
         ctx.fillStyle = THEME.brassBright;
         ctx.fill();
         ctx.lineWidth = 2;
@@ -396,12 +738,77 @@
       ctx.restore();
     }
 
+    _drawPlatforms(ctx, platforms, accentColor) {
+      for (const plat of platforms) {
+        const palette = METAL_PALETTES[plat.metal] || METAL_PALETTES.brass;
+        ctx.save();
+
+        // Deep drop shadow below platform
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+        ctx.fillRect(plat.x + 8, plat.y + 11, plat.w, plat.h);
+
+        // Support brackets underneath
+        ctx.fillStyle = '#161a22';
+        ctx.fillRect(plat.x + 14, plat.y + plat.h, 16, 10);
+        ctx.fillRect(plat.x + plat.w - 30, plat.y + plat.h, 16, 10);
+
+        // Main steel deck gradient
+        const grad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+        grad.addColorStop(0, '#323947');
+        grad.addColorStop(0.28, '#212631');
+        grad.addColorStop(1, '#12151c');
+        ctx.fillStyle = grad;
+        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+
+        // Industrial hazard/diamond deck stripes
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(plat.x + 4, plat.y + 4, plat.w - 8, plat.h - 8);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 4;
+        for (let sx = plat.x - 40; sx < plat.x + plat.w + 40; sx += 18) {
+          ctx.beginPath();
+          ctx.moveTo(sx, plat.y);
+          ctx.lineTo(sx + 20, plat.y + plat.h);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Metallic trim border
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = palette.rim;
+        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+
+        // Glowing accent strip along upper edge
+        ctx.fillStyle = accentColor;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(plat.x + 10, plat.y + 2, plat.w - 20, 2);
+        ctx.globalAlpha = 1;
+
+        // Rivets
+        ctx.fillStyle = palette.highlight;
+        for (let rx = plat.x + 12; rx <= plat.x + plat.w - 12; rx += 32) {
+          ctx.beginPath();
+          ctx.arc(rx, plat.y + plat.h - 8, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
     _drawPillars(ctx, pillars) {
       for (const p of pillars) {
         ctx.save();
+
+        // Cast shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(p.x + 8, p.y + 10, p.w, p.h);
+
         const grad = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
-        grad.addColorStop(0, '#2c3340');
-        grad.addColorStop(0.5, '#1b2029');
+        grad.addColorStop(0, '#313846');
+        grad.addColorStop(0.5, '#1d222c');
         grad.addColorStop(1, '#101319');
 
         ctx.fillStyle = grad;
@@ -410,6 +817,15 @@
         ctx.lineWidth = 2;
         ctx.strokeStyle = THEME.brassMid;
         ctx.strokeRect(p.x, p.y, p.w, p.h);
+
+        // Specular bevel line
+        ctx.strokeStyle = 'rgba(246, 216, 140, 0.24)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 2, p.y + p.h - 2);
+        ctx.lineTo(p.x + 2, p.y + 2);
+        ctx.lineTo(p.x + p.w - 2, p.y + 2);
+        ctx.stroke();
 
         const inset = 7;
         const pts = [
@@ -441,7 +857,7 @@
         ctx.strokeRect(-13, -7, 26, 14);
 
         ctx.fillStyle = THEME.amberGlow;
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha = 0.65;
         ctx.fillRect(-7, -3, 14, 4);
         ctx.restore();
       }
@@ -457,12 +873,21 @@
         ctx.save();
         ctx.translate(node.x, node.y);
 
-        const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.1);
-        halo.addColorStop(0, node.attuned ? 'rgba(77, 232, 224, 0.5)' : 'rgba(255, 155, 56, 0.42)');
+        // Soft floor shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(3, 6, r * 0.9, r * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.2);
+        halo.addColorStop(
+          0,
+          node.attuned ? 'rgba(77, 232, 224, 0.52)' : 'rgba(255, 155, 56, 0.44)'
+        );
         halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 2.2, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
@@ -518,7 +943,7 @@
         ctx.strokeStyle = sw.color;
         ctx.lineWidth = 3 * (1 - progress * 0.6);
         ctx.shadowColor = sw.color;
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 14 * this.glowScale;
         ctx.beginPath();
         ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
         ctx.stroke();
@@ -532,6 +957,12 @@
 
       ctx.save();
       ctx.translate(x, y);
+
+      // Cast floor shadow under gyro-core
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(5, 8, radius * 0.95, radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
 
       if (speed > 18) {
         const thrustAngle = Math.atan2(-vy, -vx);
@@ -553,7 +984,7 @@
       }
 
       const aura = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 2.2);
-      aura.addColorStop(0, 'rgba(77, 232, 224, 0.4)');
+      aura.addColorStop(0, 'rgba(77, 232, 224, 0.42)');
       aura.addColorStop(1, 'rgba(77, 232, 224, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -610,12 +1041,28 @@
       ctx.restore();
     }
 
-    _drawVignette(ctx, w, h) {
-      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.34, w * 0.5, h * 0.5, w * 0.68);
+    _drawLightingAndVignette(ctx, vw, vh, level, time, isMenuBackdrop) {
+      // Subtle atmospheric warmth at bottom in gameplay
+      if (!isMenuBackdrop) {
+        const haze = ctx.createLinearGradient(0, vh * 0.72, 0, vh);
+        haze.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        haze.addColorStop(1, level.glowColor);
+        ctx.fillStyle = haze;
+        ctx.fillRect(0, vh * 0.72, vw, vh * 0.28);
+      }
+
+      const vig = ctx.createRadialGradient(
+        vw * 0.5,
+        vh * 0.5,
+        vw * 0.34,
+        vw * 0.5,
+        vh * 0.5,
+        vw * (0.68 + Math.sin(time * 0.6) * 0.01)
+      );
       vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(0, 0, 0, 0.52)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.56)');
       ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(0, 0, vw, vh);
     }
   }
 
