@@ -15,6 +15,7 @@
     GyroscopeMechanism,
     PlatformBalancer,
     WindSystem,
+    ExternalJoltSystem,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -85,6 +86,7 @@
       this.lastReportedRingKey = '';
       this.lastReportedTiltKey = '';
       this.lastReportedWindKey = '';
+      this.lastReportedJoltPhase = 'CALM';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -96,6 +98,7 @@
       this.gyroscope = new GyroscopeMechanism();
       this.platformBalancer = new PlatformBalancer();
       this.wind = new WindSystem();
+      this.jolts = new ExternalJoltSystem();
       this.platformBalance = {
         maxAbsTiltDeg: 0,
         dominantTiltDeg: 0,
@@ -183,6 +186,7 @@
       this.gyroscope.setTargetOrientation(target.outerDeg, target.innerDeg);
       this.gyroscope.reset();
       this.wind.reset(level.windMaxStrength || 0.65);
+      this.jolts.reset(level.joltConfig);
 
       const gyroSnap = this.gyroscope.getStateSnapshot();
       const windSnap = this.wind.getSnapshot();
@@ -196,6 +200,7 @@
       };
       this.lastReportedTiltKey = '0/BALANCED';
       this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}`;
+      this.lastReportedJoltPhase = 'CALM';
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -396,9 +401,38 @@
       const windSnap = this.wind.getSnapshot();
       this._updateWindParticles(level, windSnap, dt);
 
+      const joltEvent = this.jolts.update(dt, windSnap.signedForce);
       const crankInput = this.input.getGyroCrankAxis();
       const trimInput = this.input.getGyroTrimAxis();
       const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt, windSnap.signedForce);
+
+      if (joltEvent.triggered) {
+        this.gyroscope.applyExternalImpact(joltEvent.direction, joltEvent.intensity);
+        this.platformBalancer.applyJolt(
+          this.platforms,
+          joltEvent.direction,
+          joltEvent.intensity
+        );
+        this.camera.addShake(4.5 + joltEvent.intensity * 7.5, 0.34);
+        this.audio?.playJolt(joltEvent.intensity);
+
+        const primaryGyro = level.gyroscopes?.[0];
+        if (primaryGyro) {
+          this.shockwaves.push({
+            x: primaryGyro.x,
+            y: primaryGyro.y,
+            startRadius: primaryGyro.radius * 0.5,
+            endRadius: primaryGyro.radius * 1.9,
+            age: 0,
+            duration: 0.52,
+            color: '#ff6259',
+          });
+          this._spawnSparks(primaryGyro.x, primaryGyro.y, THEME.amberGlow, 14);
+        }
+        for (const vent of level.vents || []) {
+          this._spawnSparks(vent.x, vent.y, '#ff9b36', 6);
+        }
+      }
       if (gyroEvents.crankTicked) {
         this.audio?.playCrankTick();
       }
@@ -442,6 +476,7 @@
         this.unstableSparkTimer = 0;
       }
 
+      const joltSnap = this.jolts.getSnapshot();
       const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
       const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
       const windKey = `${windSnap.dirSign}/${windSnap.percent}`;
@@ -449,12 +484,14 @@
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
         ringKey !== this.lastReportedRingKey ||
         tiltKey !== this.lastReportedTiltKey ||
-        windKey !== this.lastReportedWindKey
+        windKey !== this.lastReportedWindKey ||
+        joltSnap.phase !== this.lastReportedJoltPhase
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
         this.lastReportedTiltKey = tiltKey;
         this.lastReportedWindKey = windKey;
+        this.lastReportedJoltPhase = joltSnap.phase;
         this._emitHud();
       }
 
@@ -870,6 +907,7 @@
         platforms: this.platforms,
         gyro: this.gyroscope.getStateSnapshot(),
         wind: this.wind.getSnapshot(),
+        jolt: this.jolts.getSnapshot(),
         nodes: this.nodes,
         particles: this.particles,
         shockwaves: this.shockwaves,
@@ -892,6 +930,7 @@
         gyro: this.gyroscope.getStateSnapshot(),
         platformBalance: { ...this.platformBalance },
         wind: this.wind.getSnapshot(),
+        jolt: this.jolts.getSnapshot(),
       };
     }
 

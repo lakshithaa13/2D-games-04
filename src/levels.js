@@ -22,6 +22,7 @@
       accentColor: '#ff9b36',
       glowColor: 'rgba(255, 155, 54, 0.17)',
       windMaxStrength: 0.55,
+      joltConfig: { baseInterval: 11.5, minInterval: 5.5, baseIntensity: 0.45 },
       gyroTarget: { outerDeg: 0, innerDeg: 90 },
       spawn: { x: 180, y: 825 },
       gears: [
@@ -74,6 +75,7 @@
       accentColor: '#dbb05c',
       glowColor: 'rgba(219, 176, 92, 0.17)',
       windMaxStrength: 0.68,
+      joltConfig: { baseInterval: 10.2, minInterval: 5.0, baseIntensity: 0.55 },
       gyroTarget: { outerDeg: 45, innerDeg: 315 },
       spawn: { x: 200, y: 825 },
       gears: [
@@ -129,6 +131,7 @@
       accentColor: '#4de8e0',
       glowColor: 'rgba(77, 232, 224, 0.17)',
       windMaxStrength: 0.78,
+      joltConfig: { baseInterval: 9.2, minInterval: 4.5, baseIntensity: 0.65 },
       gyroTarget: { outerDeg: 90, innerDeg: 270 },
       spawn: { x: 800, y: 825 },
       gears: [
@@ -188,6 +191,7 @@
       accentColor: '#e87846',
       glowColor: 'rgba(232, 120, 70, 0.18)',
       windMaxStrength: 0.88,
+      joltConfig: { baseInterval: 8.2, minInterval: 4.0, baseIntensity: 0.75 },
       gyroTarget: { outerDeg: 135, innerDeg: 45 },
       spawn: { x: 160, y: 825 },
       gears: [
@@ -246,6 +250,7 @@
       accentColor: '#7cf5ea',
       glowColor: 'rgba(124, 245, 234, 0.18)',
       windMaxStrength: 0.96,
+      joltConfig: { baseInterval: 7.2, minInterval: 3.6, baseIntensity: 0.85 },
       gyroTarget: { outerDeg: 180, innerDeg: 0 },
       spawn: { x: 800, y: 825 },
       gears: [

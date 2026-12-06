@@ -82,9 +82,15 @@
         );
         this._drawParticles(ctx, scene.particles);
       } else {
-        // World Space Layer (1.0x Camera)
+        // World Space Layer (1.0x Camera + mechanical vibration on jolt)
+        const vibMag = scene.jolt?.vibrationActive
+          ? scene.jolt.vibrationStrength * 3.5
+          : 0;
+        const vibX = vibMag > 0 ? Math.sin(scene.time * 72) * vibMag : 0;
+        const vibY = vibMag > 0 ? Math.cos(scene.time * 64) * vibMag : 0;
+
         ctx.save();
-        ctx.translate(-cam.x, -cam.y);
+        ctx.translate(-cam.x + vibX, -cam.y + vibY);
 
         const ww = scene.level.worldWidth || vw;
         const wh = scene.level.worldHeight || vh;
@@ -121,6 +127,10 @@
 
       if (!isMenuBackdrop && scene.wind) {
         this._drawWindOverlay(ctx, vw, vh, scene.wind, scene.time);
+      }
+
+      if (!isMenuBackdrop && scene.jolt) {
+        this._drawJoltPressureOverlay(ctx, vw, vh, scene.jolt, scene.time);
       }
 
       if (!isMenuBackdrop && scene.gyro) {
@@ -395,12 +405,15 @@
         // Brass floor bezel
         ctx.beginPath();
         ctx.arc(0, 0, g.radius + 3, 0, Math.PI * 2);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = bothAligned
-          ? THEME.aetherCyan
-          : isCranking
-          ? THEME.brassHighlight
-          : THEME.brassMid;
+        ctx.lineWidth = isPrimary && gyro?.impactFlash ? 4 : 2;
+        ctx.strokeStyle =
+          isPrimary && gyro?.impactFlash
+            ? '#ff6259'
+            : bothAligned
+            ? THEME.aetherCyan
+            : isCranking
+            ? THEME.brassHighlight
+            : THEME.brassMid;
         ctx.stroke();
 
         // Target alignment chevrons on fixed bezel (Primary Gyroscope)
@@ -1263,6 +1276,61 @@
 
         ctx.restore();
       }
+    }
+
+    _drawJoltPressureOverlay(ctx, vw, vh, jolt, time) {
+      const boxW = 168;
+      const boxH = 44;
+      const x = 48;
+      const y = vh - 96;
+      const isImpact = jolt.phase === 'IMPACT';
+      const isWarn = jolt.phase === 'WARNING';
+      const borderColor = isImpact
+        ? '#ff6259'
+        : isWarn
+        ? THEME.amberGlow
+        : THEME.brassDark;
+      const fillColor = isImpact
+        ? '#ff6259'
+        : isWarn
+        ? THEME.amberGlow
+        : THEME.aetherCyan;
+
+      ctx.save();
+      // Impact perimeter flash
+      if (isImpact) {
+        ctx.strokeStyle = `rgba(255, 98, 89, ${0.32 * jolt.vibrationStrength})`;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, vw - 10, vh - 10);
+      }
+
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(10, 13, 19, 0.84)';
+      ctx.fillRect(0, 0, boxW, boxH);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = isImpact || isWarn ? 2 : 1.5;
+      ctx.strokeRect(0, 0, boxW, boxH);
+
+      const blink = isWarn ? 0.55 + Math.sin(time * 16) * 0.45 : 1;
+      ctx.globalAlpha = blink;
+      ctx.fillStyle = isImpact ? '#ff6259' : isWarn ? THEME.amberGlow : THEME.brassHighlight;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      const label = isImpact
+        ? 'JOLT IMPACT!'
+        : isWarn
+        ? 'TREMOR INCOMING'
+        : `JOLT LOAD • T${Math.min(5, 1 + Math.floor(jolt.escalation * 4))}`;
+      ctx.fillText(label, 10, 16);
+      ctx.globalAlpha = 1;
+
+      // Pressure bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fillRect(10, 24, boxW - 20, 9);
+      ctx.fillStyle = fillColor;
+      ctx.fillRect(10, 24, (boxW - 20) * Math.max(0.04, jolt.pressure), 9);
+
+      ctx.restore();
     }
 
     _drawWindOverlay(ctx, vw, vh, wind, time) {

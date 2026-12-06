@@ -52,6 +52,7 @@
       this.outerAligned = false;
       this.innerAligned = false;
       this.bothAligned = false;
+      this.impactFlashTimer = 0;
       this.crankTickAccumulator = 0;
     }
 
@@ -67,6 +68,26 @@
     }
 
     /**
+     * Applies a directional external jolt impact to both gimbal rings and stability.
+     * @param {number} direction -1 or +1
+     * @param {number} intensity 0..1
+     */
+    applyExternalImpact(direction, intensity) {
+      const dir = direction >= 0 ? 1 : -1;
+      const str = Math.max(0.2, Math.min(1, intensity));
+      this.outerVelocity = Math.max(
+        -this.maxAngularVelocity,
+        Math.min(this.maxAngularVelocity, this.outerVelocity + dir * (1.8 + str * 2.4))
+      );
+      this.innerVelocity = Math.max(
+        -this.maxAngularVelocity,
+        Math.min(this.maxAngularVelocity, this.innerVelocity - dir * (2.1 + str * 2.6))
+      );
+      this.stability = Math.max(0.1, this.stability - (0.12 + str * 0.16));
+      this.impactFlashTimer = 0.42;
+    }
+
+    /**
      * Updates independent outer & inner gimbal ring rotation, momentum,
      * gradual deceleration, wind torque, gyroscope orientation, alignment, and stability.
      *
@@ -78,6 +99,9 @@
      */
     update(outerInput, innerInput, dt, windForce = 0) {
       this.isCranking = outerInput !== 0 || innerInput !== 0;
+      if (this.impactFlashTimer > 0) {
+        this.impactFlashTimer = Math.max(0, this.impactFlashTimer - dt);
+      }
 
       // Independent momentum-based rotation, gradual deceleration & aerodynamic wind torque
       const outerWindTorque = windForce * 1.45;
@@ -220,6 +244,7 @@
         stabilityPercent: this.getStabilityPercent(),
         precessionTilt: this.precessionTilt,
         isCranking: this.isCranking,
+        impactFlash: this.impactFlashTimer > 0,
       };
     }
   }

@@ -34,6 +34,25 @@
     }
 
     /**
+     * Delivers a sudden environmental jolt impulse to gyro-linked platforms.
+     * @param {Object[]} platforms
+     * @param {number} direction -1 or +1
+     * @param {number} intensity 0..1
+     */
+    applyJolt(platforms, direction, intensity) {
+      if (!platforms) return;
+      const dir = direction >= 0 ? 1 : -1;
+      const str = Math.max(0.2, Math.min(1, intensity));
+      for (let i = 0; i < platforms.length; i += 1) {
+        const plat = platforms[i];
+        if (!plat.gyroLinked) continue;
+        const parity = i % 2 === 0 ? 1 : -0.75;
+        plat.tiltVelocity += dir * (1.15 + str * 1.65) * parity;
+        plat.y += str * 6;
+      }
+    }
+
+    /**
      * Simulates gravity load torque, gimbal coupling, rotational restoring forces,
      * unstable oscillation detection, and smooth recovery.
      *

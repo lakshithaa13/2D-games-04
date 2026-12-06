@@ -171,14 +171,23 @@
       }
       if (dom.hudStability && snapshot.gyro) {
         const pct = snapshot.gyro.stabilityPercent;
-        dom.hudStability.textContent = `${pct}%`;
-        dom.hudStability.classList.remove('is-stable', 'is-caution', 'is-unstable');
+        const tier =
+          snapshot.gyro.stability >= 0.65
+            ? 'STABLE'
+            : snapshot.gyro.stability >= 0.35
+            ? 'CAUTION'
+            : 'CRIT';
+        dom.hudStability.textContent = `${pct}% ${tier}`;
+        dom.hudStability.classList.remove('is-stable', 'is-caution', 'is-unstable', 'is-jolting');
         if (snapshot.gyro.stability >= 0.65) {
           dom.hudStability.classList.add('is-stable');
         } else if (snapshot.gyro.stability >= 0.35) {
           dom.hudStability.classList.add('is-caution');
         } else {
           dom.hudStability.classList.add('is-unstable');
+        }
+        if (snapshot.jolt?.impactActive) {
+          dom.hudStability.classList.add('is-jolting');
         }
       }
       if (dom.hudRings && snapshot.gyro) {
