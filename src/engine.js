@@ -12,6 +12,7 @@
     DEFAULT_SETTINGS,
     Camera2D,
     CollisionSystem,
+    GyroscopeMechanism,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -76,6 +77,7 @@
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
+      this.lastReportedStability = -1;
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -84,9 +86,11 @@
         worldHeight: GAME_CONFIG.worldHeight,
       });
       this.collision = new CollisionSystem();
+      this.gyroscope = new GyroscopeMechanism();
 
       this.gears = [];
       this.movingGears = [];
+      this.platforms = [];
       this.solidGroups = [];
       this.nodes = [];
       this.particles = [];
@@ -150,11 +154,23 @@
         flashTimer: 0,
       }));
 
+      this.platforms = (level.platforms || []).map((p) => ({
+        ...p,
+        baseX: p.x,
+        baseY: p.y,
+        vx: 0,
+        vy: 0,
+        stabilityRatio: 1,
+      }));
+
       this.solidGroups = [
-        level.platforms || [],
+        this.platforms,
         level.pillars || [],
         level.conveyors || [],
       ];
+
+      this.gyroscope.reset();
+      this.lastReportedStability = this.gyroscope.getStabilityPercent();
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -341,9 +357,24 @@
       this._updateShockwaves(dt);
 
       if (this.state !== GAME_STATES.PLAYING) {
+        this.gyroscope.update(0, 0, dt * 0.35);
         this.player.animState = 'idle';
         this.camera.update(this.player.x, this.player.y, dt);
         return;
+      }
+
+      const crankInput = this.input.getGyroCrankAxis();
+      const trimInput = this.input.getGyroTrimAxis();
+      const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt);
+      if (gyroEvents.crankTicked) {
+        this.audio?.playCrankTick();
+      }
+      this.gyroscope.updatePlatforms(this.platforms, this.time, dt);
+
+      const stabilityPct = this.gyroscope.getStabilityPercent();
+      if (stabilityPct !== this.lastReportedStability) {
+        this.lastReportedStability = stabilityPct;
+        this._emitHud();
       }
 
       this._updatePlayer(level, dt);
@@ -476,12 +507,13 @@
         this.audio?.playClang(0.3);
       }
 
-      // Moving gear collision feedback (sparks + rim flash + shake + clang)
+      // Moving gear collision feedback (sparks + rim flash + shake + clang + gyro perturb)
       if (col.gearHit && this.gearFeedbackCooldown <= 0) {
         this.gearFeedbackCooldown = 0.2;
         this._spawnSparks(col.gearContactX, col.gearContactY, THEME.amberGlow, 10);
         this.camera.addShake(3.4, 0.14);
         this.audio?.playClang(0.75);
+        this.gyroscope.perturb(0.08);
         for (const gear of this.movingGears) {
           const dx = col.gearContactX - gear.x;
           const dy = col.gearContactY - gear.y;
@@ -715,6 +747,8 @@
         level,
         gears: this.gears,
         movingGears: this.movingGears,
+        platforms: this.platforms,
+        gyro: this.gyroscope.getStateSnapshot(),
         nodes: this.nodes,
         particles: this.particles,
         shockwaves: this.shockwaves,
@@ -734,6 +768,7 @@
         totalNodes: this.nodes.length,
         clearedLevels: new Set(this.clearedLevels),
         settings: { ...this.settings },
+        gyro: this.gyroscope.getStateSnapshot(),
       };
     }
 

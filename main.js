@@ -29,6 +29,7 @@
     const dom = {
       hudLevel: document.getElementById('hud-level'),
       hudNodes: document.getElementById('hud-nodes'),
+      hudStability: document.getElementById('hud-stability'),
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
@@ -164,6 +165,18 @@
       }
       if (dom.hudNodes) {
         dom.hudNodes.textContent = `${snapshot.attunedCount} / ${snapshot.totalNodes}`;
+      }
+      if (dom.hudStability && snapshot.gyro) {
+        const pct = snapshot.gyro.stabilityPercent;
+        dom.hudStability.textContent = `${pct}%`;
+        dom.hudStability.classList.remove('is-stable', 'is-caution', 'is-unstable');
+        if (snapshot.gyro.stability >= 0.65) {
+          dom.hudStability.classList.add('is-stable');
+        } else if (snapshot.gyro.stability >= 0.35) {
+          dom.hudStability.classList.add('is-caution');
+        } else {
+          dom.hudStability.classList.add('is-unstable');
+        }
       }
       if (dom.hudState) {
         dom.hudState.textContent = snapshot.state.replace('_', ' ');

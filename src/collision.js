@@ -211,6 +211,7 @@
                 player.groundConveyorSpeed = rect.dirX * rect.speed;
                 events.standingSurface = 'conveyor';
               } else {
+                player.groundConveyorSpeed = rect.vx || 0;
                 events.standingSurface = rect.metal ? 'platform' : 'pillar';
               }
             } else {

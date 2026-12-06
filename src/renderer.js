@@ -88,16 +88,24 @@
 
         const ww = scene.level.worldWidth || vw;
         const wh = scene.level.worldHeight || vh;
+        const platforms = scene.platforms || scene.level.platforms || [];
 
         this._drawWorldFloor(ctx, ww, wh, scene.level);
         this._drawFurnaces(ctx, scene.level.furnaces || [], scene.time);
         this._drawGears(ctx, scene.gears, 'back');
-        this._drawGyroscopes(ctx, scene.level.gyroscopes || [], scene.time);
+        this._drawGyroConduits(
+          ctx,
+          scene.level.gyroscopes || [],
+          platforms,
+          scene.gyro,
+          scene.time
+        );
+        this._drawGyroscopes(ctx, scene.level.gyroscopes || [], scene.time, scene.gyro);
         this._drawConveyors(ctx, scene.level.conveyors || [], scene.time);
         this._drawConduits(ctx, scene.nodes, scene.time);
         this._drawGears(ctx, scene.gears, 'mid');
         this._drawArenaFrame(ctx, ww, wh, scene.level);
-        this._drawPlatforms(ctx, scene.level.platforms || [], scene.level.accentColor);
+        this._drawPlatforms(ctx, platforms, scene.level.accentColor);
         this._drawPillars(ctx, scene.level.pillars || []);
         this._drawMovingGears(ctx, scene.movingGears || []);
         this._drawVents(ctx, scene.level.vents || []);
@@ -110,6 +118,10 @@
       }
 
       this._drawLightingAndVignette(ctx, vw, vh, scene.level, scene.time, isMenuBackdrop);
+
+      if (!isMenuBackdrop && scene.gyro) {
+        this._drawGyroHudDial(ctx, vw, vh, scene.gyro);
+      }
 
       ctx.restore();
     }
@@ -298,22 +310,66 @@
       }
     }
 
-    _drawGyroscopes(ctx, gyroscopes, time) {
+    _drawGyroConduits(ctx, gyroscopes, platforms, gyro, time) {
+      if (!gyroscopes.length || !platforms.length) return;
+      const source = gyroscopes[0];
+      const stability = gyro ? gyro.stability : 1;
+      const color =
+        stability >= 0.65
+          ? 'rgba(77, 232, 224, 0.36)'
+          : stability >= 0.35
+          ? 'rgba(255, 155, 56, 0.45)'
+          : 'rgba(255, 98, 89, 0.55)';
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([10, 8]);
+      ctx.lineDashOffset = -time * (30 + stability * 50);
+
+      for (const plat of platforms) {
+        if (!plat.gyroLinked) continue;
+        ctx.beginPath();
+        ctx.moveTo(source.x, source.y);
+        ctx.lineTo(plat.x + plat.w * 0.5, plat.y + plat.h * 0.5);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    _drawGyroscopes(ctx, gyroscopes, time, gyro) {
+      const outerA = gyro ? gyro.outerAngle : time * 0.4;
+      const innerA = gyro ? gyro.innerAngle : -time * 0.6;
+      const crankA = gyro ? gyro.crankAngle : time;
+      const stability = gyro ? gyro.stability : 1;
+      const tilt = gyro ? gyro.precessionTilt : 0;
+      const isCranking = Boolean(gyro && gyro.isCranking);
+
       for (let i = 0; i < gyroscopes.length; i += 1) {
         const g = gyroscopes[i];
-        const t = time * g.speed + i;
+        const isPrimary = i === 0;
+        const ringOuterAngle = isPrimary ? outerA : time * g.speed + i;
+        const ringInnerAngle = isPrimary ? innerA : -time * g.speed * 1.3 + i;
 
         ctx.save();
         ctx.translate(g.x, g.y);
 
-        // Cast ambient shadow rim + illuminated floor pool
-        const lightPool = ctx.createRadialGradient(0, 0, g.radius * 0.2, 0, 0, g.radius * 1.65);
-        lightPool.addColorStop(0, 'rgba(77, 232, 224, 0.16)');
+        // Illuminated floor pool reactive to gyroscope stability
+        const lightColor =
+          stability >= 0.65
+            ? 'rgba(77, 232, 224, 0.2)'
+            : stability >= 0.35
+            ? 'rgba(255, 155, 56, 0.22)'
+            : 'rgba(255, 98, 89, 0.24)';
+
+        const lightPool = ctx.createRadialGradient(0, 0, g.radius * 0.2, 0, 0, g.radius * 1.7);
+        lightPool.addColorStop(0, lightColor);
         lightPool.addColorStop(0.55, 'rgba(255, 155, 56, 0.08)');
         lightPool.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = lightPool;
         ctx.beginPath();
-        ctx.arc(0, 0, g.radius * 1.65, 0, Math.PI * 2);
+        ctx.arc(0, 0, g.radius * 1.7, 0, Math.PI * 2);
         ctx.fill();
 
         // Recessed turbine well
@@ -325,40 +381,76 @@
         ctx.strokeStyle = '#29303d';
         ctx.stroke();
 
-        // Brass floor bezel with rivets
+        // Brass floor bezel with calibration notches
         ctx.beginPath();
         ctx.arc(0, 0, g.radius + 3, 0, Math.PI * 2);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = THEME.brassMid;
+        ctx.strokeStyle = isCranking ? THEME.brassHighlight : THEME.brassMid;
         ctx.stroke();
 
-        // Outer gimbal ring (tilted)
+        // Outer Gyroscope Ring (player-controlled momentum)
         ctx.save();
-        ctx.rotate(t);
-        ctx.scale(1, 0.56 + Math.sin(t * 1.3) * 0.16);
+        ctx.rotate(ringOuterAngle);
         ctx.strokeStyle = THEME.brassBright;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * 0.86, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Vernier spoke lugs on outer ring
+        ctx.fillStyle = THEME.brassHighlight;
+        for (let k = 0; k < 4; k += 1) {
+          const ka = (k * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.arc(Math.cos(ka) * g.radius * 0.86, Math.sin(ka) * g.radius * 0.86, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Inner Counter-Rotating Gimbal Ring with precession tilt
+        ctx.save();
+        ctx.rotate(ringInnerAngle);
+        ctx.scale(1 - tilt * 0.45, 0.62 + Math.sin(ringInnerAngle * 0.8) * 0.12);
+        ctx.strokeStyle = THEME.copperBright;
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.arc(0, 0, g.radius * 0.84, 0, Math.PI * 2);
+        ctx.arc(0, 0, g.radius * 0.64, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
 
-        // Orthogonal copper gimbal ring
-        ctx.save();
-        ctx.rotate(-t * 1.25 + Math.PI / 3);
-        ctx.scale(0.58 + Math.cos(t * 1.1) * 0.15, 1);
-        ctx.strokeStyle = THEME.copperBright;
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, g.radius * 0.68, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        // Interactive Momentum-Crank Arm & Handle on primary gyroscope
+        if (isPrimary) {
+          ctx.save();
+          ctx.rotate(crankA);
+          ctx.strokeStyle = isCranking ? THEME.aetherCyan : THEME.brassHighlight;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(g.radius * 0.56, 0);
+          ctx.stroke();
+
+          // Crank grip knob
+          ctx.fillStyle = THEME.copperBright;
+          ctx.strokeStyle = THEME.brassHighlight;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(g.radius * 0.56, 0, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // Central dynamo core
         const coreR = g.radius * 0.24;
+        const coreColor =
+          stability >= 0.65
+            ? g.accent || THEME.aetherCyan
+            : stability >= 0.35
+            ? THEME.amberGlow
+            : '#ff6259';
         const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, coreR);
         coreGrad.addColorStop(0, '#ffffff');
-        coreGrad.addColorStop(0.5, g.accent || THEME.aetherCyan);
+        coreGrad.addColorStop(0.5, coreColor);
         coreGrad.addColorStop(1, 'rgba(16, 127, 138, 0.15)');
         ctx.fillStyle = coreGrad;
         ctx.beginPath();
@@ -367,6 +459,89 @@
 
         ctx.restore();
       }
+    }
+
+    _drawGyroHudDial(ctx, vw, vh, gyro) {
+      const cx = vw - 78;
+      const cy = vh - 76;
+      const r = 44;
+      const stability = gyro.stability;
+      const ringColor =
+        stability >= 0.65
+          ? THEME.aetherCyan
+          : stability >= 0.35
+          ? THEME.amberGlow
+          : '#ff6259';
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Dial housing plate
+      ctx.fillStyle = 'rgba(12, 15, 21, 0.82)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = gyro.isCranking ? THEME.brassHighlight : THEME.brassDark;
+      ctx.stroke();
+
+      // Stability arc gauge
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * stability);
+      ctx.stroke();
+
+      // Rotating outer ring miniature
+      ctx.save();
+      ctx.rotate(gyro.outerAngle);
+      ctx.strokeStyle = THEME.brassBright;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Rotating inner ring miniature
+      ctx.save();
+      ctx.rotate(gyro.innerAngle);
+      ctx.scale(1, 0.65);
+      ctx.strokeStyle = THEME.copperBright;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crank arm miniature
+      ctx.save();
+      ctx.rotate(gyro.crankAngle);
+      ctx.strokeStyle = THEME.brassHighlight;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.42, 0);
+      ctx.stroke();
+      ctx.fillStyle = ringColor;
+      ctx.beginPath();
+      ctx.arc(r * 0.42, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Label
+      ctx.fillStyle = THEME.ivory;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Q/E ${gyro.stabilityPercent}%`, 0, r + 21);
+
+      ctx.restore();
     }
 
     _drawConveyors(ctx, conveyors, time) {
@@ -822,10 +997,18 @@
         ctx.strokeStyle = palette.rim;
         ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
 
-        // Glowing accent strip along upper edge
-        ctx.fillStyle = accentColor;
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(plat.x + 10, plat.y + 2, plat.w - 20, 2);
+        // Glowing accent strip along upper edge (reflects gyro-linked stability)
+        const stab = plat.gyroLinked ? (plat.stabilityRatio ?? 1) : 1;
+        const stripColor = plat.gyroLinked
+          ? stab >= 0.65
+            ? THEME.aetherCyan
+            : stab >= 0.35
+            ? THEME.amberGlow
+            : '#ff6259'
+          : accentColor;
+        ctx.fillStyle = stripColor;
+        ctx.globalAlpha = plat.gyroLinked ? 0.85 : 0.55;
+        ctx.fillRect(plat.x + 10, plat.y + 2, plat.w - 20, plat.gyroLinked ? 3 : 2);
         ctx.globalAlpha = 1;
 
         // Rivets

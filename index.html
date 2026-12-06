@@ -28,6 +28,10 @@
           <span id="hud-nodes" class="gauge-value">0 / 3</span>
         </div>
         <div class="gauge-pill">
+          <span class="gauge-label">STABILITY</span>
+          <span id="hud-stability" class="gauge-value is-stable">90%</span>
+        </div>
+        <div class="gauge-pill">
           <span class="gauge-label">STATE</span>
           <span id="hud-state" class="gauge-value">MENU</span>
         </div>
@@ -98,8 +102,9 @@
             <div class="controls-legend">
               <span><kbd>A</kbd><kbd>D</kbd> / <kbd>&larr;</kbd><kbd>&rarr;</kbd> Move</span>
               <span><kbd>W</kbd> / <kbd>&uarr;</kbd> / <kbd>Space</kbd> Jump</span>
+              <span><kbd>Q</kbd><kbd>E</kbd> Crank Gyro</span>
+              <span><kbd>Z</kbd><kbd>C</kbd> Trim Ring</span>
               <span><kbd>P</kbd> Pause</span>
-              <span><kbd>1</kbd>&ndash;<kbd>5</kbd> Chambers</span>
             </div>
           </div>
         </section>
@@ -265,7 +270,7 @@
 
     <footer class="forge-footer">
       <span id="footer-level-name">Chamber I &mdash; Ignition Foundry</span>
-      <span class="footer-hint">A/D or Left/Right to Move &bull; W / Up / Space to Jump &bull; Keys 1&ndash;5 Switch Chambers</span>
+      <span class="footer-hint">A/D or Arrows Move &bull; W/Up/Space Jump &bull; Q/E Crank Gyro &bull; Z/C Trim Inner Ring &bull; Keys 1&ndash;5 Chambers</span>
     </footer>
   </div>
 
@@ -273,6 +278,7 @@
   <script defer src="src/audio.js"></script>
   <script defer src="src/camera.js"></script>
   <script defer src="src/collision.js"></script>
+  <script defer src="src/gyroscope.js"></script>
   <script defer src="src/input.js"></script>
   <script defer src="src/levels.js"></script>
   <script defer src="src/renderer.js"></script>

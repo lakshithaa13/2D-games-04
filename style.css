@@ -149,6 +149,21 @@ body {
   text-shadow: 0 0 10px rgba(77, 232, 224, 0.35);
 }
 
+.gauge-value.is-stable {
+  color: var(--aether-cyan);
+  text-shadow: 0 0 10px rgba(77, 232, 224, 0.4);
+}
+
+.gauge-value.is-caution {
+  color: var(--amber-glow);
+  text-shadow: 0 0 10px rgba(255, 156, 56, 0.45);
+}
+
+.gauge-value.is-unstable {
+  color: #ff6259;
+  text-shadow: 0 0 12px rgba(255, 98, 89, 0.6);
+}
+
 .topbar-actions {
   display: flex;
   align-items: center;

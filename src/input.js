@@ -100,6 +100,28 @@
     }
 
     /**
+     * Returns gyroscope outer crank input (-1 for Q, +1 for E).
+     * @returns {number}
+     */
+    getGyroCrankAxis() {
+      let dir = 0;
+      if (this.keysDown.has('KeyQ')) dir -= 1;
+      if (this.keysDown.has('KeyE')) dir += 1;
+      return dir;
+    }
+
+    /**
+     * Returns gyroscope inner ring trim input (-1 for Z, +1 for C).
+     * @returns {number}
+     */
+    getGyroTrimAxis() {
+      let dir = 0;
+      if (this.keysDown.has('KeyZ')) dir -= 1;
+      if (this.keysDown.has('KeyC')) dir += 1;
+      return dir;
+    }
+
+    /**
      * Returns horizontal axis (-1, 0, +1) from A/D and Left/Right Arrow keys.
      * @returns {number}
      */
