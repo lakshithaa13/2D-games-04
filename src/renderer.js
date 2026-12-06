@@ -105,7 +105,7 @@
         this._drawConduits(ctx, scene.nodes, scene.time);
         this._drawGears(ctx, scene.gears, 'mid');
         this._drawArenaFrame(ctx, ww, wh, scene.level);
-        this._drawPlatforms(ctx, platforms, scene.level.accentColor);
+        this._drawPlatforms(ctx, platforms, scene.level.accentColor, scene.time);
         this._drawPillars(ctx, scene.level.pillars || []);
         this._drawMovingGears(ctx, scene.movingGears || []);
         this._drawVents(ctx, scene.level.vents || []);
@@ -1029,68 +1029,116 @@
       ctx.restore();
     }
 
-    _drawPlatforms(ctx, platforms, accentColor) {
+    _drawPlatforms(ctx, platforms, accentColor, time = 0) {
       for (const plat of platforms) {
         const palette = METAL_PALETTES[plat.metal] || METAL_PALETTES.brass;
+        const cx = plat.x + plat.w * 0.5;
+        const cy = plat.y + plat.h * 0.5;
+        const halfW = plat.w * 0.5;
+        const halfH = plat.h * 0.5;
+        const tilt = plat.tiltAngle || 0;
+        const stab = plat.gyroLinked ? (plat.stabilityRatio ?? 1) : 1;
+        const isUnstable = Boolean(plat.isUnstable);
+
         ctx.save();
+        ctx.translate(cx, cy);
+
+        // Central hydraulic stabilizer fulcrum for gyro-linked platforms
+        if (plat.gyroLinked) {
+          ctx.fillStyle = '#171b24';
+          ctx.strokeStyle = isUnstable ? '#ff6259' : THEME.brassMid;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-14, halfH + 14);
+          ctx.lineTo(0, 0);
+          ctx.lineTo(14, halfH + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isUnstable ? '#ff6259' : THEME.aetherCyan;
+          ctx.beginPath();
+          ctx.arc(0, halfH + 4, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.rotate(tilt);
 
         // Deep drop shadow below platform
         ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
-        ctx.fillRect(plat.x + 8, plat.y + 11, plat.w, plat.h);
+        ctx.fillRect(-halfW + 8, -halfH + 11, plat.w, plat.h);
 
         // Support brackets underneath
         ctx.fillStyle = '#161a22';
-        ctx.fillRect(plat.x + 14, plat.y + plat.h, 16, 10);
-        ctx.fillRect(plat.x + plat.w - 30, plat.y + plat.h, 16, 10);
+        ctx.fillRect(-halfW + 14, halfH, 16, 10);
+        ctx.fillRect(halfW - 30, halfH, 16, 10);
 
         // Main steel deck gradient
-        const grad = ctx.createLinearGradient(plat.x, plat.y, plat.x, plat.y + plat.h);
+        const grad = ctx.createLinearGradient(0, -halfH, 0, halfH);
         grad.addColorStop(0, '#323947');
         grad.addColorStop(0.28, '#212631');
         grad.addColorStop(1, '#12151c');
         ctx.fillStyle = grad;
-        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+        ctx.fillRect(-halfW, -halfH, plat.w, plat.h);
 
         // Industrial hazard/diamond deck stripes
         ctx.save();
         ctx.beginPath();
-        ctx.rect(plat.x + 4, plat.y + 4, plat.w - 8, plat.h - 8);
+        ctx.rect(-halfW + 4, -halfH + 4, plat.w - 8, plat.h - 8);
         ctx.clip();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.strokeStyle = isUnstable
+          ? `rgba(255, 98, 89, ${0.14 + Math.sin(time * 10) * 0.08})`
+          : 'rgba(255, 255, 255, 0.05)';
         ctx.lineWidth = 4;
-        for (let sx = plat.x - 40; sx < plat.x + plat.w + 40; sx += 18) {
+        for (let sx = -halfW - 40; sx < halfW + 40; sx += 18) {
           ctx.beginPath();
-          ctx.moveTo(sx, plat.y);
-          ctx.lineTo(sx + 20, plat.y + plat.h);
+          ctx.moveTo(sx, -halfH);
+          ctx.lineTo(sx + 20, halfH);
           ctx.stroke();
         }
         ctx.restore();
 
         // Metallic trim border
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = palette.rim;
-        ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+        ctx.strokeStyle = isUnstable ? '#ff6259' : palette.rim;
+        ctx.strokeRect(-halfW, -halfH, plat.w, plat.h);
 
         // Glowing accent strip along upper edge (reflects gyro-linked stability)
-        const stab = plat.gyroLinked ? (plat.stabilityRatio ?? 1) : 1;
         const stripColor = plat.gyroLinked
-          ? stab >= 0.65
+          ? isUnstable
+            ? '#ff6259'
+            : stab >= 0.65
             ? THEME.aetherCyan
-            : stab >= 0.35
-            ? THEME.amberGlow
-            : '#ff6259'
+            : THEME.amberGlow
           : accentColor;
         ctx.fillStyle = stripColor;
-        ctx.globalAlpha = plat.gyroLinked ? 0.85 : 0.55;
-        ctx.fillRect(plat.x + 10, plat.y + 2, plat.w - 20, plat.gyroLinked ? 3 : 2);
+        ctx.globalAlpha = plat.gyroLinked ? 0.9 : 0.55;
+        ctx.fillRect(-halfW + 10, -halfH + 2, plat.w - 20, plat.gyroLinked ? 3 : 2);
         ctx.globalAlpha = 1;
 
         // Rivets
         ctx.fillStyle = palette.highlight;
-        for (let rx = plat.x + 12; rx <= plat.x + plat.w - 12; rx += 32) {
+        for (let rx = -halfW + 12; rx <= halfW - 12; rx += 32) {
           ctx.beginPath();
-          ctx.arc(rx, plat.y + plat.h - 8, 2.2, 0, Math.PI * 2);
+          ctx.arc(rx, halfH - 8, 2.2, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        // Platform Angle & Balance Spirit Indicator on gyro-linked platforms
+        if (plat.gyroLinked) {
+          ctx.fillStyle = 'rgba(9, 11, 16, 0.85)';
+          ctx.fillRect(-34, -9, 68, 18);
+          ctx.strokeStyle = stripColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-34, -9, 68, 18);
+
+          const deg = plat.tiltDeg || 0;
+          const degText = `${deg > 0 ? '+' : ''}${deg}°`;
+          ctx.fillStyle = stripColor;
+          ctx.font = 'bold 10px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isUnstable ? `WARN ${degText}` : `BAL ${degText}`, 0, 0.5);
         }
 
         ctx.restore();

@@ -1,0 +1,177 @@
+/**
+ * GYROFORGE — Dynamic Platform Balancing & Rotational Physics System
+ */
+(function initPlatforms(global) {
+  'use strict';
+
+  const GYROFORGE = (global.GYROFORGE = global.GYROFORGE || {});
+
+  const MAX_TILT_RAD = 0.28; // ~16 degrees
+
+  class PlatformBalancer {
+    /**
+     * Clones level platform definitions with live balancing state.
+     * @param {Object[]} rawPlatforms
+     * @returns {Object[]}
+     */
+    createPlatforms(rawPlatforms = []) {
+      return rawPlatforms.map((p, index) => ({
+        ...p,
+        id: index,
+        baseX: p.x,
+        baseY: p.y,
+        vx: 0,
+        vy: 0,
+        tiltAngle: 0,
+        tiltVelocity: 0,
+        tiltDeg: 0,
+        tiltInertia: 1.25,
+        stabilityRatio: 1,
+        isUnstable: false,
+        playerOnPlatform: false,
+        playerLoadOffset: 0,
+      }));
+    }
+
+    /**
+     * Simulates gravity load torque, gimbal coupling, rotational restoring forces,
+     * unstable oscillation detection, and smooth recovery.
+     *
+     * @param {Object[]} platforms
+     * @param {Object} gyroSnapshot
+     * @param {Object} player
+     * @param {number} time
+     * @param {number} dt
+     * @returns {{ maxAbsTiltDeg: number, dominantTiltDeg: number, unstableCount: number, status: string }}
+     */
+    update(platforms, gyroSnapshot, player, time, dt) {
+      if (!platforms || dt <= 0) {
+        return {
+          maxAbsTiltDeg: 0,
+          dominantTiltDeg: 0,
+          unstableCount: 0,
+          status: 'BALANCED',
+        };
+      }
+
+      const stability = gyroSnapshot ? gyroSnapshot.stability : 1;
+      const instability = Math.max(0, 1 - stability);
+      const sagFactor = stability < 0.65 ? (0.65 - stability) / 0.65 : 0;
+      const outerVel = gyroSnapshot ? gyroSnapshot.outerVelocity : 0;
+      const innerVel = gyroSnapshot ? gyroSnapshot.innerVelocity : 0;
+      const bothAligned = Boolean(gyroSnapshot && gyroSnapshot.bothAligned);
+
+      let maxAbsTiltDeg = 0;
+      let dominantTiltDeg = 0;
+      let unstableCount = 0;
+
+      for (let i = 0; i < platforms.length; i += 1) {
+        const plat = platforms[i];
+        const prevX = plat.x;
+        const prevY = plat.y;
+
+        if (!plat.gyroLinked) {
+          plat.vx = 0;
+          plat.vy = 0;
+          plat.tiltAngle = 0;
+          plat.tiltVelocity = 0;
+          plat.tiltDeg = 0;
+          plat.stabilityRatio = 1;
+          plat.isUnstable = false;
+          plat.playerOnPlatform = false;
+          continue;
+        }
+
+        const isLoaded = player.onGround && player.standingPlatformId === plat.id;
+        plat.playerOnPlatform = isLoaded;
+
+        let loadRatio = 0;
+        if (isLoaded) {
+          const centerX = plat.x + plat.w * 0.5;
+          loadRatio = Math.max(-1, Math.min(1, (player.x - centerX) / (plat.w * 0.5)));
+        }
+        plat.playerLoadOffset = loadRatio;
+
+        // 1. Gravitational load torque from engineer standing off-center
+        const gravityTorque = loadRatio * 3.1 * (0.22 + instability * 1.45);
+
+        // 2. Smooth reaction to gimbal ring rotation velocity
+        const gimbalTorque =
+          (outerVel * 0.14 - innerVel * 0.11) * (0.3 + instability * 0.7);
+
+        // 3. Ambient instability drift when gyroscope stability falls below 65%
+        const driftTorque =
+          stability < 0.65
+            ? Math.sin(time * (2.1 + instability * 2.6) + i * 1.85) *
+              (0.65 - stability) *
+              4.4
+            : 0;
+
+        // 4. Restoring spring & viscous rotational damping (strong smooth recovery when aligned/stable)
+        const stiffness = (bothAligned ? 28.0 : 5.5 + stability * 20.0);
+        const damping = 3.8 + stability * 3.2;
+        const restoringTorque = -plat.tiltAngle * stiffness;
+        const dampingTorque = -plat.tiltVelocity * damping;
+
+        const netTorque =
+          gravityTorque + gimbalTorque + driftTorque + restoringTorque + dampingTorque;
+        const angularAccel = netTorque / plat.tiltInertia;
+
+        plat.tiltVelocity += angularAccel * dt;
+        plat.tiltAngle += plat.tiltVelocity * dt;
+
+        if (plat.tiltAngle > MAX_TILT_RAD) {
+          plat.tiltAngle = MAX_TILT_RAD;
+          if (plat.tiltVelocity > 0) plat.tiltVelocity *= -0.15;
+        } else if (plat.tiltAngle < -MAX_TILT_RAD) {
+          plat.tiltAngle = -MAX_TILT_RAD;
+          if (plat.tiltVelocity < 0) plat.tiltVelocity *= -0.15;
+        }
+
+        if (Math.abs(plat.tiltAngle) < 0.002 && Math.abs(plat.tiltVelocity) < 0.01 && stability > 0.9) {
+          plat.tiltAngle = 0;
+          plat.tiltVelocity = 0;
+        }
+
+        // Gentle vertical sag + recovery tied to gyroscope stability
+        const targetY = plat.baseY + sagFactor * sagFactor * 22;
+        const targetX = plat.baseX;
+        const spring = 1 - Math.exp(-(bothAligned ? 10.5 : 7.0) * dt);
+
+        plat.x += (targetX - plat.x) * spring;
+        plat.y += (targetY - plat.y) * spring;
+        plat.vx = (plat.x - prevX) / dt;
+        plat.vy = (plat.y - prevY) / dt;
+
+        plat.tiltDeg = Math.round((plat.tiltAngle * 180) / Math.PI);
+        plat.stabilityRatio = stability;
+        plat.isUnstable = Math.abs(plat.tiltDeg) >= 7 || stability < 0.45;
+
+        if (plat.isUnstable) {
+          unstableCount += 1;
+        }
+        const absDeg = Math.abs(plat.tiltDeg);
+        if (absDeg >= maxAbsTiltDeg) {
+          maxAbsTiltDeg = absDeg;
+          dominantTiltDeg = plat.tiltDeg;
+        }
+      }
+
+      const status =
+        unstableCount > 0 || stability < 0.45
+          ? 'UNSTABLE'
+          : maxAbsTiltDeg >= 3 || stability < 0.72
+          ? 'TILTING'
+          : 'BALANCED';
+
+      return {
+        maxAbsTiltDeg,
+        dominantTiltDeg,
+        unstableCount,
+        status,
+      };
+    }
+  }
+
+  GYROFORGE.PlatformBalancer = PlatformBalancer;
+})(window);

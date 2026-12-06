@@ -13,6 +13,7 @@
     Camera2D,
     CollisionSystem,
     GyroscopeMechanism,
+    PlatformBalancer,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -77,8 +78,10 @@
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
+      this.unstableSparkTimer = 0;
       this.lastReportedStability = -1;
       this.lastReportedRingKey = '';
+      this.lastReportedTiltKey = '';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -88,6 +91,13 @@
       });
       this.collision = new CollisionSystem();
       this.gyroscope = new GyroscopeMechanism();
+      this.platformBalancer = new PlatformBalancer();
+      this.platformBalance = {
+        maxAbsTiltDeg: 0,
+        dominantTiltDeg: 0,
+        unstableCount: 0,
+        status: 'BALANCED',
+      };
 
       this.gears = [];
       this.movingGears = [];
@@ -113,6 +123,8 @@
         scaleX: 1,
         scaleY: 1,
         groundConveyorSpeed: 0,
+        groundSlopeAngle: 0,
+        standingPlatformId: null,
       };
 
       this._loop = this._loop.bind(this);
@@ -155,14 +167,7 @@
         flashTimer: 0,
       }));
 
-      this.platforms = (level.platforms || []).map((p) => ({
-        ...p,
-        baseX: p.x,
-        baseY: p.y,
-        vx: 0,
-        vy: 0,
-        stabilityRatio: 1,
-      }));
+      this.platforms = this.platformBalancer.createPlatforms(level.platforms);
 
       this.solidGroups = [
         this.platforms,
@@ -176,6 +181,13 @@
       const gyroSnap = this.gyroscope.getStateSnapshot();
       this.lastReportedStability = gyroSnap.stabilityPercent;
       this.lastReportedRingKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
+      this.platformBalance = {
+        maxAbsTiltDeg: 0,
+        dominantTiltDeg: 0,
+        unstableCount: 0,
+        status: 'BALANCED',
+      };
+      this.lastReportedTiltKey = '0/BALANCED';
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -189,6 +201,7 @@
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
+      this.unstableSparkTimer = 0;
 
       this.player.x = level.spawn.x;
       this.player.y = level.spawn.y;
@@ -203,6 +216,8 @@
       this.player.scaleX = 1;
       this.player.scaleY = 1;
       this.player.groundConveyorSpeed = 0;
+      this.player.groundSlopeAngle = 0;
+      this.player.standingPlatformId = null;
 
       this.camera.setWorldSize(
         level.worldWidth || GAME_CONFIG.worldWidth,
@@ -389,16 +404,40 @@
           });
         }
       }
-      this.gyroscope.updatePlatforms(this.platforms, this.time, dt);
-
       const gyroSnap = this.gyroscope.getStateSnapshot();
+      this.platformBalance = this.platformBalancer.update(
+        this.platforms,
+        gyroSnap,
+        this.player,
+        this.time,
+        dt
+      );
+
+      // Emit warning sparks from unstable platforms
+      if (this.platformBalance.unstableCount > 0) {
+        this.unstableSparkTimer += dt;
+        if (this.unstableSparkTimer >= 0.28) {
+          this.unstableSparkTimer = 0;
+          for (const plat of this.platforms) {
+            if (plat.isUnstable) {
+              this._spawnSparks(plat.x + plat.w * 0.5, plat.y + plat.h, '#ff6259', 2);
+            }
+          }
+        }
+      } else {
+        this.unstableSparkTimer = 0;
+      }
+
       const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
+      const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
-        ringKey !== this.lastReportedRingKey
+        ringKey !== this.lastReportedRingKey ||
+        tiltKey !== this.lastReportedTiltKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
+        this.lastReportedTiltKey = tiltKey;
         this._emitHud();
       }
 
@@ -447,11 +486,16 @@
         player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
       }
 
-      // Horizontal acceleration / crisp ground braking
-      const targetVx = moveX * cfg.moveSpeed;
+      // Horizontal acceleration / braking (with gentle gravitational slide on steep tilted platforms)
+      const slopeAngle = player.onGround ? player.groundSlopeAngle : 0;
+      const isSteepSlope = Math.abs(slopeAngle) > 0.08;
+      const slopeSlideVx = isSteepSlope ? Math.sin(slopeAngle) * 260 : 0;
+      const targetVx = moveX !== 0 ? moveX * cfg.moveSpeed + slopeSlideVx * 0.35 : slopeSlideVx;
       const accel = player.onGround
         ? moveX !== 0
           ? cfg.groundAccel
+          : isSteepSlope
+          ? cfg.groundDecel * 0.25
           : cfg.groundDecel
         : moveX !== 0
         ? cfg.airAccel
@@ -794,6 +838,7 @@
         clearedLevels: new Set(this.clearedLevels),
         settings: { ...this.settings },
         gyro: this.gyroscope.getStateSnapshot(),
+        platformBalance: { ...this.platformBalance },
       };
     }
 

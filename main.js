@@ -31,6 +31,7 @@
       hudNodes: document.getElementById('hud-nodes'),
       hudStability: document.getElementById('hud-stability'),
       hudRings: document.getElementById('hud-rings'),
+      hudTilt: document.getElementById('hud-tilt'),
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
@@ -190,6 +191,23 @@
           dom.hudRings.classList.add('is-partial');
         } else {
           dom.hudRings.classList.add('is-caution');
+        }
+      }
+      if (dom.hudTilt && snapshot.platformBalance) {
+        const bal = snapshot.platformBalance;
+        const deg = bal.dominantTiltDeg || 0;
+        const sign = deg > 0 ? '+' : deg < 0 ? '-' : '';
+        const degPad = String(Math.abs(deg)).padStart(2, '0');
+        const shortStatus =
+          bal.status === 'UNSTABLE' ? 'WARN' : bal.status === 'TILTING' ? 'TILT' : 'BAL';
+        dom.hudTilt.textContent = `${sign}${degPad}° ${shortStatus}`;
+        dom.hudTilt.classList.remove('is-stable', 'is-caution', 'is-unstable');
+        if (bal.status === 'BALANCED') {
+          dom.hudTilt.classList.add('is-stable');
+        } else if (bal.status === 'TILTING') {
+          dom.hudTilt.classList.add('is-caution');
+        } else {
+          dom.hudTilt.classList.add('is-unstable');
         }
       }
       if (dom.hudState) {

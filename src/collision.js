@@ -12,6 +12,25 @@
 
   class CollisionSystem {
     /**
+     * Computes tilted top & bottom Y of a platform at playerX.
+     */
+    getTiltedBoundsAtX(rect, playerX) {
+      const tilt = rect.tiltAngle || 0;
+      const cx = rect.x + rect.w * 0.5;
+      const cy = rect.y + rect.h * 0.5;
+      if (Math.abs(tilt) < 0.0005) {
+        return { topY: rect.y, bottomY: rect.y + rect.h };
+      }
+      const localX = Math.max(-rect.w * 0.5, Math.min(rect.w * 0.5, playerX - cx));
+      const cosA = Math.cos(tilt);
+      const sinA = Math.sin(tilt);
+      return {
+        topY: cy + localX * sinA - rect.h * 0.5 * cosA,
+        bottomY: cy + localX * sinA + rect.h * 0.5 * cosA,
+      };
+    }
+
+    /**
      * Broad-phase + exact AABB overlap test centered on (cx, cy).
      */
     aabbOverlaps(cx, cy, halfW, halfH, rect) {
@@ -149,7 +168,14 @@
           const group = solidGroups[g];
           for (let i = 0; i < group.length; i += 1) {
             const rect = group[i];
-            if (!this.aabbOverlaps(player.x, player.y, halfW, halfH, rect)) continue;
+            if (player.x + halfW <= rect.x || player.x - halfW >= rect.x + rect.w) continue;
+
+            const { topY, bottomY } = this.getTiltedBoundsAtX(rect, player.x);
+            // Ignore sloped top/bottom skin during horizontal sweep so engineer walks up slopes cleanly
+            const skin = rect.tiltAngle ? 10 : 2;
+            if (player.y + halfH <= topY + skin || player.y - halfH >= bottomY - 2) {
+              continue;
+            }
 
             if (stepVx > 0) {
               if (Math.abs(player.vx) > 95) {
@@ -176,9 +202,14 @@
           peakFallVy = player.vy;
         }
 
+        const prevBottom = player.y + halfH;
+        const prevStandingId = player.standingPlatformId;
+
         player.y += player.vy * subDt;
         player.onGround = false;
         player.groundConveyorSpeed = 0;
+        player.groundSlopeAngle = 0;
+        player.standingPlatformId = null;
 
         if (player.y - halfH < bounds.minY) {
           if (player.vy < -110) {
@@ -200,13 +231,27 @@
           const group = solidGroups[g];
           for (let i = 0; i < group.length; i += 1) {
             const rect = group[i];
-            if (!this.aabbOverlaps(player.x, player.y, halfW, halfH, rect)) continue;
+            if (player.x + halfW <= rect.x || player.x - halfW >= rect.x + rect.w) continue;
 
-            if (player.vy >= 0) {
-              player.y = rect.y - halfH;
+            const { topY, bottomY } = this.getTiltedBoundsAtX(rect, player.x);
+            const currBottom = player.y + halfH;
+            const currTop = player.y - halfH;
+            const isSameTiltPlat =
+              typeof rect.id === 'number' && prevStandingId === rect.id && player.vy >= 0;
+
+            if (
+              player.vy >= 0 &&
+              currBottom >= topY - 1 &&
+              (prevBottom <= topY + 14 || (isSameTiltPlat && currBottom <= topY + 18))
+            ) {
+              player.y = topY - halfH;
               if (player.vy > peakFallVy) peakFallVy = player.vy;
               player.vy = 0;
               player.onGround = true;
+              player.groundSlopeAngle = rect.tiltAngle || 0;
+              if (typeof rect.id === 'number') {
+                player.standingPlatformId = rect.id;
+              }
               if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
                 player.groundConveyorSpeed = rect.dirX * rect.speed;
                 events.standingSurface = 'conveyor';
@@ -214,11 +259,11 @@
                 player.groundConveyorSpeed = rect.vx || 0;
                 events.standingSurface = rect.metal ? 'platform' : 'pillar';
               }
-            } else {
+            } else if (player.vy < 0 && currTop <= bottomY && currBottom > bottomY) {
               if (player.vy < -110) {
                 events.ceilingHit = true;
               }
-              player.y = rect.y + rect.h + halfH;
+              player.y = bottomY + halfH;
               player.vy = 0;
             }
           }
