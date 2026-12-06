@@ -663,6 +663,111 @@ kbd {
   color: var(--aether-cyan);
 }
 
+.completion-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  border: 1px solid var(--brass-mid);
+  background: rgba(15, 19, 27, 0.9);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--brass-highlight);
+}
+
+.completion-reward__rank {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(77, 232, 224, 0.18);
+  border: 1px solid var(--aether-cyan);
+  color: var(--aether-cyan);
+  font-weight: 700;
+}
+
+/* Live Success / Failure Toast Feed */
+.hud-toast-feed {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  width: min(360px, 86%);
+}
+
+.hud-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: rgba(10, 13, 19, 0.92);
+  border: 1px solid var(--brass-mid);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+  animation: toastSlideIn 0.22s ease-out;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.hud-toast.is-leaving {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.hud-toast.is-success {
+  border-color: var(--aether-cyan);
+  box-shadow: 0 0 14px rgba(77, 232, 224, 0.28);
+}
+
+.hud-toast.is-failure {
+  border-color: #ff6259;
+  box-shadow: 0 0 14px rgba(255, 98, 89, 0.34);
+}
+
+.hud-toast.is-warning {
+  border-color: var(--amber-glow);
+}
+
+.hud-toast__title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--brass-highlight);
+}
+
+.hud-toast.is-success .hud-toast__title {
+  color: var(--aether-cyan);
+}
+
+.hud-toast.is-failure .hud-toast__title {
+  color: #ff6259;
+}
+
+.hud-toast__detail {
+  font-size: 0.72rem;
+  color: var(--text-ivory);
+  text-align: right;
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .level-card__num {
   font-family: var(--font-mono);
   font-size: 0.72rem;

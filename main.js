@@ -36,13 +36,17 @@
       hudWind: document.getElementById('hud-wind'),
       hudActivations: document.getElementById('hud-activations'),
       hudIntegrity: document.getElementById('hud-integrity'),
+      hudScore: document.getElementById('hud-score'),
+      hudBest: document.getElementById('hud-best'),
       hudState: document.getElementById('hud-state'),
+      hudToastFeed: document.getElementById('hud-toast-feed'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
       completePlate: document.getElementById('complete-plate'),
       completeKicker: document.getElementById('complete-kicker'),
       completeTitle: document.getElementById('complete-title'),
       completeDesc: document.getElementById('complete-desc'),
+      completeReward: document.getElementById('complete-reward'),
       completeStats: document.getElementById('complete-stats'),
       btnNextLevel: document.getElementById('btn-next-level'),
       btnPause: document.getElementById('btn-pause'),
@@ -94,10 +98,12 @@
 
         const prevRoman = idx > 0 ? LEVELS[idx - 1].roman : 'I';
         const diffLabel = lvl.difficulty?.label ? ` • ${lvl.difficulty.label}` : '';
+        const reward = snapshot.rewardsByLevel?.[idx];
+        const rewardTag = reward ? ` • Rank ${reward.rank} (${reward.score})` : '';
         const statusText = !unlocked
           ? `Locked (Clear ${prevRoman})`
           : cleared
-          ? `Attuned${diffLabel}`
+          ? `Attuned${rewardTag || diffLabel}`
           : `${lvl.nodes.length} Nodes${diffLabel}`;
 
         card.innerHTML = `
@@ -180,6 +186,18 @@
             : unlockedLvl
             ? `${snapshot.level.name} synchronized! Chamber ${unlockedLvl.roman} (${unlockedLvl.name}) is now unlocked.`
             : `${snapshot.level.name} synchronized. Proceed to the next chamber.`;
+        }
+        if (dom.completeReward) {
+          const rw = snapshot.completionReward;
+          if (rw) {
+            dom.completeReward.innerHTML = `
+              <span class="completion-reward__rank">RANK ${rw.rank}</span>
+              <span>${rw.medal} &bull; +${rw.totalReward} Reward (Score: ${rw.levelScore})</span>
+            `;
+            dom.completeReward.style.display = 'inline-flex';
+          } else {
+            dom.completeReward.style.display = 'none';
+          }
         }
         if (dom.completeStats && snapshot.runSummary) {
           const rs = snapshot.runSummary;
@@ -335,6 +353,18 @@
           dom.hudIntegrity.classList.add('is-unstable');
         }
       }
+      if (dom.hudScore) {
+        const s = Math.max(0, Math.round(snapshot.score || 0));
+        dom.hudScore.textContent = String(s).padStart(5, '0');
+      }
+      if (dom.hudBest) {
+        const best = Math.max(0, Math.round(snapshot.highScore || 0));
+        dom.hudBest.textContent = String(best).padStart(5, '0');
+        dom.hudBest.classList.remove('is-aligned', 'is-partial');
+        dom.hudBest.classList.add(
+          snapshot.score > 0 && snapshot.score >= best ? 'is-aligned' : 'is-partial'
+        );
+      }
       if (dom.hudState) {
         dom.hudState.textContent = snapshot.state.replace('_', ' ');
       }
@@ -346,12 +376,49 @@
       }
     }
 
+    function pushToastNotification(note) {
+      if (!dom.hudToastFeed || !note) return;
+
+      while (dom.hudToastFeed.children.length >= 3) {
+        dom.hudToastFeed.firstElementChild?.remove();
+      }
+
+      const toast = document.createElement('div');
+      const kindClass =
+        note.kind === 'failure'
+          ? 'is-failure'
+          : note.kind === 'warning'
+          ? 'is-warning'
+          : 'is-success';
+      toast.className = `hud-toast ${kindClass}`;
+
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'hud-toast__title';
+      titleSpan.textContent = note.title || '';
+
+      const detailSpan = document.createElement('span');
+      detailSpan.className = 'hud-toast__detail';
+      detailSpan.textContent = note.detail || '';
+
+      toast.appendChild(titleSpan);
+      toast.appendChild(detailSpan);
+      dom.hudToastFeed.appendChild(toast);
+
+      global.setTimeout(() => {
+        toast.classList.add('is-leaving');
+        global.setTimeout(() => {
+          toast.remove();
+        }, 260);
+      }, 2400);
+    }
+
     const engine = new GyroforgeEngine({
       input,
       renderer,
       audio,
       onStateChange: syncOverlays,
       onHudUpdate: syncHud,
+      onNotification: pushToastNotification,
     });
 
     function bindClick(id, handler) {

@@ -27,9 +27,16 @@
   const PROGRESS_STORAGE_KEY = 'gyroforge_progress_v1';
 
   function loadStoredProgress() {
+    const empty = {
+      clearedLevels: [],
+      maxUnlockedIndex: 0,
+      highScore: 0,
+      bestScoresByLevel: {},
+      rewardsByLevel: {},
+    };
     try {
       const raw = global.localStorage?.getItem(PROGRESS_STORAGE_KEY);
-      if (!raw) return { clearedLevels: [], maxUnlockedIndex: 0 };
+      if (!raw) return empty;
       const parsed = JSON.parse(raw);
       const cleared = Array.isArray(parsed?.clearedLevels)
         ? parsed.clearedLevels.filter((n) => Number.isInteger(n) && n >= 0)
@@ -37,22 +44,46 @@
       const maxUnlocked = Number.isInteger(parsed?.maxUnlockedIndex)
         ? Math.max(0, parsed.maxUnlockedIndex)
         : 0;
+      const highScore =
+        typeof parsed?.highScore === 'number' && Number.isFinite(parsed.highScore)
+          ? Math.max(0, Math.round(parsed.highScore))
+          : 0;
+      const bestScoresByLevel =
+        parsed?.bestScoresByLevel && typeof parsed.bestScoresByLevel === 'object'
+          ? parsed.bestScoresByLevel
+          : {};
+      const rewardsByLevel =
+        parsed?.rewardsByLevel && typeof parsed.rewardsByLevel === 'object'
+          ? parsed.rewardsByLevel
+          : {};
       return {
         clearedLevels: cleared,
         maxUnlockedIndex: Math.max(maxUnlocked, cleared.length > 0 ? Math.max(...cleared) + 1 : 0),
+        highScore,
+        bestScoresByLevel,
+        rewardsByLevel,
       };
     } catch {
-      return { clearedLevels: [], maxUnlockedIndex: 0 };
+      return empty;
     }
   }
 
-  function saveStoredProgress(clearedLevels, maxUnlockedIndex) {
+  function saveStoredProgress(
+    clearedLevels,
+    maxUnlockedIndex,
+    highScore = 0,
+    bestScoresByLevel = {},
+    rewardsByLevel = {}
+  ) {
     try {
       global.localStorage?.setItem(
         PROGRESS_STORAGE_KEY,
         JSON.stringify({
           clearedLevels: Array.from(clearedLevels),
           maxUnlockedIndex,
+          highScore,
+          bestScoresByLevel,
+          rewardsByLevel,
         })
       );
     } catch {
@@ -90,7 +121,14 @@
      * @param {(snapshot: Object) => void} [options.onStateChange]
      * @param {(snapshot: Object) => void} [options.onHudUpdate]
      */
-    constructor({ input, renderer, audio, onStateChange, onHudUpdate }) {
+    constructor({
+      input,
+      renderer,
+      audio,
+      onStateChange,
+      onHudUpdate,
+      onNotification,
+    }) {
       validateLevelArchitecture();
 
       this.input = input;
@@ -98,6 +136,7 @@
       this.audio = audio || null;
       this.onStateChange = onStateChange || (() => {});
       this.onHudUpdate = onHudUpdate || (() => {});
+      this.onNotification = onNotification || (() => {});
 
       this.state = GAME_STATES.MENU;
       this.returnState = GAME_STATES.MENU;
@@ -108,6 +147,13 @@
         getLevelCount() - 1,
         storedProgress.maxUnlockedIndex
       );
+      this.score = 0;
+      this.scoreFloat = 0;
+      this.highScore = storedProgress.highScore || 0;
+      this.bestScoresByLevel = { ...storedProgress.bestScoresByLevel };
+      this.rewardsByLevel = { ...storedProgress.rewardsByLevel };
+      this.lastCompletionReward = null;
+      this.recordNotificationShown = this.highScore === 0;
       this.justUnlockedLevelIndex = null;
       this.levelProgress = {
         gyroCalibrated: false,
@@ -121,6 +167,7 @@
       };
       this.levelHazardDamage = GAME_CONFIG.player.hazardDamage;
       this.lastReportedObjectiveKey = '';
+      this.lastReportedScoreKey = '0/0';
       this.settings = loadStoredSettings();
       if (this.audio) {
         this.audio.setEnabled(this.settings.soundEnabled);
@@ -231,11 +278,21 @@
       if (!this.isLevelUnlocked(safeIndex)) {
         if (enterPlaying) {
           this.audio?.playClang(0.35);
+          const prevLvl = getLevelByIndex(Math.max(0, safeIndex - 1));
+          this._notify(
+            'failure',
+            'CHAMBER LOCKED',
+            `Clear Chamber ${prevLvl.roman} (${prevLvl.name}) to unlock.`
+          );
         }
         return false;
       }
       this.levelIndex = safeIndex;
       this.justUnlockedLevelIndex = null;
+      this.lastCompletionReward = null;
+      this.score = 0;
+      this.scoreFloat = 0;
+      this.recordNotificationShown = this.highScore === 0;
       this.levelProgress = {
         gyroCalibrated: false,
         platformsBalanced: false,
@@ -306,6 +363,7 @@
       this.lastReportedActivationKey = '0/false';
       this.lastReportedIntegrityKey = `${GAME_CONFIG.player.maxIntegrity}/false/0`;
       this.lastReportedObjectiveKey = '';
+      this.lastReportedScoreKey = `0/${this.highScore}`;
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -402,9 +460,22 @@
     resetProgress() {
       this.clearedLevels.clear();
       this.maxUnlockedIndex = 0;
+      this.score = 0;
+      this.scoreFloat = 0;
+      this.highScore = 0;
+      this.bestScoresByLevel = {};
+      this.rewardsByLevel = {};
+      this.lastCompletionReward = null;
       this.justUnlockedLevelIndex = null;
-      saveStoredProgress(this.clearedLevels, this.maxUnlockedIndex);
+      saveStoredProgress(
+        this.clearedLevels,
+        this.maxUnlockedIndex,
+        this.highScore,
+        this.bestScoresByLevel,
+        this.rewardsByLevel
+      );
       this.loadLevel(0, false);
+      this._notify('warning', 'PROGRESS RESET', 'All chamber records cleared.');
       this._emitState();
       this._emitHud();
     }
@@ -564,6 +635,12 @@
         if (act.shouldReverse) {
           this.levelProgress.conveyorReversals += 1;
           const reversed = this.conveyorSystem.reverseAdjacentConveyors(this.conveyors);
+          this._addScore(120, false);
+          this._notify(
+            'success',
+            'CONVEYOR REVERSAL',
+            `+120 Score • ${reversed.length} conveyor(s) reversed`
+          );
           this.audio?.playConveyorReverse();
           this.camera.addShake(3.2, 0.18);
 
@@ -655,6 +732,8 @@
       this.levelProgress.levelElapsed += dt;
       if (gyroSnap.bothAligned && !this.levelProgress.gyroCalibrated) {
         this.levelProgress.gyroCalibrated = true;
+        this._addScore(100, false);
+        this._notify('success', 'GYROSCOPE SYNCED', '+100 Score • Gimbal rings aligned');
       }
       if (
         this.levelProgress.gyroCalibrated &&
@@ -665,6 +744,7 @@
       }
       if (gyroSnap.bothAligned && this.platformBalance.status === 'BALANCED') {
         this.levelProgress.preciseBalanceSeconds += dt;
+        this._addScore(15 * dt, false);
       }
       if (
         windSnap.label === 'LULL' &&
@@ -683,6 +763,12 @@
         if (preSummary.stage1Complete) {
           if (!this.levelProgress.stage2Unlocked) {
             this.levelProgress.stage2Unlocked = true;
+            this._addScore(200, false);
+            this._notify(
+              'success',
+              'STAGE 2 UNLOCKED',
+              '+200 Score • Hold Grand Gyro stability ≥75%!'
+            );
             this.audio?.playAttune();
             const primaryGyro = level.gyroscopes?.[0];
             if (primaryGyro) {
@@ -753,6 +839,7 @@
       const objectiveKey = objSummary.items
         .map((o) => `${o.current}/${o.target}/${o.locked ? 'L' : 'U'}`)
         .join('|');
+      const scoreKey = `${this.score}/${this.highScore}`;
       const integrityKey = `${Math.round(this.player.integrity)}/${this.player.recovering}/${this.player.reconstituteTimer > 0 ? 1 : 0}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
@@ -762,7 +849,8 @@
         joltSnap.phase !== this.lastReportedJoltPhase ||
         actKey !== this.lastReportedActivationKey ||
         integrityKey !== this.lastReportedIntegrityKey ||
-        objectiveKey !== this.lastReportedObjectiveKey
+        objectiveKey !== this.lastReportedObjectiveKey ||
+        scoreKey !== this.lastReportedScoreKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
@@ -772,6 +860,7 @@
         this.lastReportedActivationKey = actKey;
         this.lastReportedIntegrityKey = integrityKey;
         this.lastReportedObjectiveKey = objectiveKey;
+        this.lastReportedScoreKey = scoreKey;
         this._emitHud();
       }
 
@@ -1034,6 +1123,13 @@
       }
 
       if (newlyAttuned) {
+        const nodePoints = Math.round(250 * (1 + this.levelIndex * 0.25));
+        this._addScore(nodePoints, false);
+        this._notify(
+          'success',
+          'NODE ATTUNED',
+          `+${nodePoints} Score • ${attunedCount}/${this.nodes.length} synchronized`
+        );
         if (this.player.integrity < this.player.maxIntegrity) {
           this.player.integrity = Math.min(
             this.player.maxIntegrity,
@@ -1043,6 +1139,31 @@
         }
         this._emitHud();
       }
+    }
+
+    _addScore(points, emit = true) {
+      if (!Number.isFinite(points) || points === 0) return;
+      this.scoreFloat = Math.max(0, this.scoreFloat + points);
+      this.score = Math.round(this.scoreFloat);
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        if (!this.recordNotificationShown) {
+          this.recordNotificationShown = true;
+          this._notify('success', 'NEW HIGH SCORE', `Record set: ${this.highScore}`);
+        }
+      }
+      if (emit) {
+        this._emitHud();
+      }
+    }
+
+    _notify(kind, title, detail = '') {
+      this.onNotification({
+        kind,
+        title,
+        detail,
+        time: this.time,
+      });
     }
 
     _getObjectiveStates(level) {
@@ -1138,6 +1259,58 @@
       const summary = this._getObjectiveStates(level);
       if (!summary.allComplete) return;
 
+      const baseBonus = 500 * (this.levelIndex + 1);
+      const integrityPct = Math.max(0, Math.round(this.player.integrity));
+      const integrityBonus = integrityPct * 5;
+      const elapsedSec = Math.max(1, Math.round(this.levelProgress.levelElapsed));
+      const speedBonus = Math.max(0, 120 - elapsedSec) * 4;
+      const totalReward = baseBonus + integrityBonus + speedBonus;
+      const prevHigh = this.highScore;
+      this._addScore(totalReward, false);
+
+      const rank =
+        integrityPct >= 85 && elapsedSec <= 75
+          ? 'S'
+          : integrityPct >= 55
+          ? 'A'
+          : 'B';
+      const medal =
+        rank === 'S'
+          ? 'Aether Crown'
+          : rank === 'A'
+          ? 'Brass Gear'
+          : 'Copper Seal';
+
+      const prevBest = this.bestScoresByLevel[this.levelIndex] || 0;
+      if (this.score > prevBest) {
+        this.bestScoresByLevel[this.levelIndex] = this.score;
+      }
+
+      const rankPriority = { S: 3, A: 2, B: 1 };
+      const prevReward = this.rewardsByLevel[this.levelIndex];
+      if (
+        !prevReward ||
+        rankPriority[rank] > (rankPriority[prevReward.rank] || 0) ||
+        this.score > (prevReward.score || 0)
+      ) {
+        this.rewardsByLevel[this.levelIndex] = {
+          rank,
+          medal,
+          score: this.score,
+        };
+      }
+
+      this.lastCompletionReward = {
+        baseBonus,
+        integrityBonus,
+        speedBonus,
+        totalReward,
+        rank,
+        medal,
+        levelScore: this.score,
+        isNewHighScore: this.score > prevHigh,
+      };
+
       this.clearedLevels.add(this.levelIndex);
       const nextIdx = this.levelIndex + 1;
       let unlockedNow = null;
@@ -1146,7 +1319,28 @@
         unlockedNow = nextIdx;
       }
       this.justUnlockedLevelIndex = unlockedNow;
-      saveStoredProgress(this.clearedLevels, this.maxUnlockedIndex);
+      saveStoredProgress(
+        this.clearedLevels,
+        this.maxUnlockedIndex,
+        this.highScore,
+        this.bestScoresByLevel,
+        this.rewardsByLevel
+      );
+
+      this._notify(
+        'success',
+        `CHAMBER ${level.roman} ATTUNED`,
+        `+${totalReward} Bonus • Rank ${rank} (${medal})`
+      );
+      if (unlockedNow !== null) {
+        const nextLvl = getLevelByIndex(unlockedNow);
+        this._notify(
+          'success',
+          `CHAMBER ${nextLvl.roman} UNLOCKED`,
+          `${nextLvl.name} is now accessible`
+        );
+      }
+
       if (this.levelIndex === getLevelCount() - 1) {
         this.audio?.playVictory();
       } else {
@@ -1251,7 +1445,19 @@
         p.reconstituteTimer = 0.72;
         p.vx = 0;
         p.vy = 0;
+        this._addScore(-150, false);
+        this._notify(
+          'failure',
+          'INTEGRITY FAILURE',
+          'Emergency reconstitution • -150 Score'
+        );
         this._spawnBurst(p.x, p.y, THEME.amberGlow, 18);
+      } else {
+        this._notify(
+          'failure',
+          'HULL IMPACT',
+          `-${Math.round(amount)}% Integrity • ${Math.round(p.integrity)}% remaining`
+        );
       }
 
       this._emitHud();
@@ -1458,6 +1664,11 @@
         clearedLevels: new Set(this.clearedLevels),
         maxUnlockedIndex: this.maxUnlockedIndex,
         justUnlockedLevelIndex: this.justUnlockedLevelIndex,
+        score: this.score,
+        highScore: this.highScore,
+        bestScoresByLevel: { ...this.bestScoresByLevel },
+        rewardsByLevel: { ...this.rewardsByLevel },
+        completionReward: this.lastCompletionReward,
         objectives: this._getObjectiveStates(level),
         settings: { ...this.settings },
         gyro: this.gyroscope.getStateSnapshot(),
@@ -1477,6 +1688,8 @@
           reversals: this.levelProgress.conveyorReversals,
           elapsedSeconds: Math.max(1, Math.round(this.levelProgress.levelElapsed)),
           clearedCount: this.clearedLevels.size,
+          score: this.score,
+          highScore: this.highScore,
         },
       };
     }

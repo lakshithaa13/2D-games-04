@@ -56,6 +56,14 @@
           <span id="hud-integrity" class="gauge-value is-stable">100% OK</span>
         </div>
         <div class="gauge-pill">
+          <span class="gauge-label">SCORE</span>
+          <span id="hud-score" class="gauge-value">00000</span>
+        </div>
+        <div class="gauge-pill">
+          <span class="gauge-label">HIGH SCORE</span>
+          <span id="hud-best" class="gauge-value is-partial">00000</span>
+        </div>
+        <div class="gauge-pill">
           <span class="gauge-label">STATE</span>
           <span id="hud-state" class="gauge-value">MENU</span>
         </div>
@@ -82,6 +90,7 @@
 
       <div class="canvas-stage" id="canvas-stage">
         <canvas id="game-canvas" width="1280" height="720" aria-label="GYROFORGE 2D Game Canvas"></canvas>
+        <div id="hud-toast-feed" class="hud-toast-feed" aria-live="polite" aria-atomic="false"></div>
 
         <!-- Main Menu Overlay -->
         <section id="overlay-menu" class="forge-overlay is-active" aria-label="Main Menu">
@@ -276,6 +285,7 @@
             <p id="complete-kicker" class="plate-kicker">RESONANCE ACHIEVED</p>
             <h2 id="complete-title" class="plate-title">Chamber Attuned</h2>
             <p id="complete-desc" class="plate-desc">All Aether Nodes synchronized.</p>
+            <div id="complete-reward" class="completion-reward"></div>
             <div id="complete-stats" class="victory-stats"></div>
             <div class="overlay-actions">
               <button id="btn-next-level" class="brass-btn brass-btn--primary" type="button">
