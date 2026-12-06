@@ -37,7 +37,7 @@
       ],
       platforms: [
         { x: 700, y: 650, w: 220, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 1000, y: 540, w: 220, h: 36, metal: 'copper', gyroLinked: true },
+        { x: 1000, y: 540, w: 220, h: 36, metal: 'copper', gyroLinked: true, unstable: true },
         { x: 1260, y: 425, w: 220, h: 36, metal: 'brass' },
         { x: 380, y: 525, w: 220, h: 36, metal: 'iron' },
       ],
@@ -49,7 +49,11 @@
         { x: 1020, y: 650, w: 230, h: 36, dirX: -1, dirY: 0, speed: 160, moveAxis: 'x', moveRange: 75, moveFreq: 0.9, phase: 0, autoReverse: true, reversePeriod: 6.0 },
       ],
       movingGears: [
-        { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.8, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.1, phase: 0 },
+        { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.8, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.1, phase: 0, overdrivePeriod: 7.2 },
+      ],
+      hazards: [
+        { type: 'steam_jet', x: 1185, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 6.2, warnDuration: 1.2, activeDuration: 1.4, phase: 0.5 },
+        { type: 'piston', x: 520, y: 310, w: 56, h: 52, dirX: 0, dirY: 1, travel: 115, period: 6.4, warnDuration: 1.2, strikeDuration: 0.26, holdDuration: 0.5, retractDuration: 1.2, phase: 1.2 },
       ],
       furnaces: [
         { x: 180, y: 80, w: 180, h: 32 },
@@ -90,7 +94,7 @@
       ],
       platforms: [
         { x: 140, y: 650, w: 190, h: 36, metal: 'brass' },
-        { x: 390, y: 535, w: 200, h: 36, metal: 'iron', gyroLinked: true },
+        { x: 390, y: 535, w: 200, h: 36, metal: 'iron', gyroLinked: true, unstable: true },
         { x: 680, y: 420, w: 240, h: 36, metal: 'brass', gyroLinked: true },
         { x: 1260, y: 650, w: 210, h: 36, metal: 'copper' },
         { x: 1020, y: 750, w: 200, h: 36, metal: 'brass' },
@@ -105,8 +109,13 @@
         { x: 150, y: 420, w: 200, h: 36, dirX: 1, dirY: 0, speed: 155, moveAxis: 'y', moveRange: 55, moveFreq: 1.1, phase: 0 },
       ],
       movingGears: [
-        { x: 520, y: 690, radius: 44, teeth: 10, speed: -2.0, metal: 'brass', moveAxis: 'y', moveRange: 75, moveFreq: 1.3, phase: 0 },
-        { x: 1350, y: 510, radius: 42, teeth: 10, speed: 1.9, metal: 'copper', moveAxis: 'y', moveRange: 70, moveFreq: 1.4, phase: 1.5 },
+        { x: 520, y: 690, radius: 44, teeth: 10, speed: -2.0, metal: 'brass', moveAxis: 'y', moveRange: 75, moveFreq: 1.3, phase: 0, overdrivePeriod: 6.2 },
+        { x: 1350, y: 510, radius: 42, teeth: 10, speed: 1.9, metal: 'copper', moveAxis: 'y', moveRange: 70, moveFreq: 1.4, phase: 1.5, hazardous: true, overdrivePeriod: 5.8 },
+      ],
+      hazards: [
+        { type: 'saw_pendulum', pivotX: 800, pivotY: 456, length: 145, radius: 30, maxAngle: 0.72, freq: 1.25, phase: 0.2 },
+        { type: 'piston', x: 1080, y: 260, w: 56, h: 52, dirX: 0, dirY: 1, travel: 120, period: 5.6, warnDuration: 1.1, strikeDuration: 0.24, holdDuration: 0.48, retractDuration: 1.15, phase: 0.8 },
+        { type: 'steam_jet', x: 440, y: 693, w: 44, h: 160, dirX: 0, dirY: -1, period: 5.5, warnDuration: 1.1, activeDuration: 1.4, phase: 2.0 },
       ],
       furnaces: [
         { x: 640, y: 80, w: 320, h: 32 },
@@ -149,8 +158,8 @@
       ],
       platforms: [
         { x: 680, y: 730, w: 240, h: 36, metal: 'copper' },
-        { x: 370, y: 620, w: 220, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 1010, y: 620, w: 220, h: 36, metal: 'brass', gyroLinked: true },
+        { x: 370, y: 620, w: 220, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
+        { x: 1010, y: 620, w: 220, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
         { x: 430, y: 380, w: 210, h: 36, metal: 'copper' },
         { x: 960, y: 380, w: 210, h: 36, metal: 'copper' },
         { x: 690, y: 270, w: 220, h: 36, metal: 'iron', gyroLinked: true },
@@ -165,8 +174,14 @@
         { x: 700, y: 175, w: 200, h: 36, dirX: 1, dirY: 0, speed: 170, autoReverse: true, reversePeriod: 5.0 },
       ],
       movingGears: [
-        { x: 625, y: 500, radius: 40, teeth: 10, speed: 2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 0 },
-        { x: 975, y: 500, radius: 40, teeth: 10, speed: -2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 3.14 },
+        { x: 625, y: 500, radius: 40, teeth: 10, speed: 2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 0, hazardous: true, overdrivePeriod: 5.5 },
+        { x: 975, y: 500, radius: 40, teeth: 10, speed: -2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 3.14, hazardous: true, overdrivePeriod: 5.5 },
+      ],
+      hazards: [
+        { type: 'steam_jet', x: 560, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 5.2, warnDuration: 1.0, activeDuration: 1.45, phase: 0.3 },
+        { type: 'steam_jet', x: 1000, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 5.2, warnDuration: 1.0, activeDuration: 1.45, phase: 2.7 },
+        { type: 'piston', x: 420, y: 185, w: 54, h: 52, dirX: 0, dirY: 1, travel: 115, period: 5.2, warnDuration: 1.0, strikeDuration: 0.22, holdDuration: 0.45, retractDuration: 1.05, phase: 0 },
+        { type: 'piston', x: 1126, y: 185, w: 54, h: 52, dirX: 0, dirY: 1, travel: 115, period: 5.2, warnDuration: 1.0, strikeDuration: 0.22, holdDuration: 0.45, retractDuration: 1.05, phase: 2.6 },
       ],
       furnaces: [
         { x: 700, y: 76, w: 200, h: 28 },
@@ -209,8 +224,8 @@
       ],
       platforms: [
         { x: 260, y: 735, w: 210, h: 36, metal: 'iron' },
-        { x: 860, y: 515, w: 210, h: 36, metal: 'copper', gyroLinked: true },
-        { x: 1150, y: 405, w: 240, h: 36, metal: 'brass', gyroLinked: true },
+        { x: 860, y: 515, w: 210, h: 36, metal: 'copper', gyroLinked: true, unstable: true },
+        { x: 1150, y: 405, w: 240, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
         { x: 500, y: 210, w: 230, h: 36, metal: 'brass' },
         { x: 1180, y: 730, w: 220, h: 36, metal: 'iron' },
       ],
@@ -223,8 +238,14 @@
         { x: 130, y: 515, w: 210, h: 36, dirX: 1, dirY: 0, speed: 165, moveAxis: 'y', moveRange: 65, moveFreq: 1.0, phase: 0, autoReverse: true, reversePeriod: 5.5 },
       ],
       movingGears: [
-        { x: 780, y: 800, radius: 48, teeth: 10, speed: 2.0, metal: 'brass', moveAxis: 'x', moveRange: 120, moveFreq: 1.3, phase: 0 },
-        { x: 780, y: 175, radius: 40, teeth: 10, speed: -2.2, metal: 'copper', moveAxis: 'y', moveRange: 55, moveFreq: 1.5, phase: 1.0 },
+        { x: 780, y: 800, radius: 48, teeth: 10, speed: 2.0, metal: 'brass', moveAxis: 'x', moveRange: 120, moveFreq: 1.3, phase: 0, hazardous: true, overdrivePeriod: 5.0 },
+        { x: 780, y: 175, radius: 40, teeth: 10, speed: -2.2, metal: 'copper', moveAxis: 'y', moveRange: 55, moveFreq: 1.5, phase: 1.0, hazardous: true, overdrivePeriod: 4.8 },
+      ],
+      hazards: [
+        { type: 'saw_pendulum', pivotX: 660, pivotY: 360, length: 150, radius: 32, maxAngle: 0.78, freq: 1.4, phase: 0 },
+        { type: 'piston', x: 410, y: 465, w: 54, h: 52, dirX: 0, dirY: 1, travel: 115, period: 4.9, warnDuration: 0.95, strikeDuration: 0.22, holdDuration: 0.45, retractDuration: 1.0, phase: 0.5 },
+        { type: 'steam_jet', x: 520, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 4.8, warnDuration: 0.95, activeDuration: 1.5, phase: 1.1 },
+        { type: 'steam_jet', x: 1320, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 4.8, warnDuration: 0.95, activeDuration: 1.5, phase: 2.9 },
       ],
       furnaces: [
         { x: 220, y: 78, w: 220, h: 30 },
@@ -272,12 +293,12 @@
       platforms: [
         { x: 120, y: 620, w: 200, h: 36, metal: 'copper' },
         { x: 1280, y: 620, w: 200, h: 36, metal: 'copper' },
-        { x: 410, y: 505, w: 210, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 980, y: 505, w: 210, h: 36, metal: 'brass', gyroLinked: true },
+        { x: 410, y: 505, w: 210, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
+        { x: 980, y: 505, w: 210, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
         { x: 240, y: 390, w: 200, h: 36, metal: 'iron' },
         { x: 1160, y: 390, w: 200, h: 36, metal: 'iron' },
-        { x: 540, y: 280, w: 190, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 870, y: 280, w: 190, h: 36, metal: 'brass', gyroLinked: true },
+        { x: 540, y: 280, w: 190, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
+        { x: 870, y: 280, w: 190, h: 36, metal: 'brass', gyroLinked: true, unstable: true },
         { x: 690, y: 175, w: 220, h: 36, metal: 'copper' },
       ],
       pillars: [
@@ -290,9 +311,17 @@
         { x: 690, y: 625, w: 220, h: 36, dirX: 1, dirY: 0, speed: 180, moveAxis: 'x', moveRange: 90, moveFreq: 1.15, phase: 0, autoReverse: true, reversePeriod: 4.8 },
       ],
       movingGears: [
-        { x: 430, y: 650, radius: 44, teeth: 10, speed: 2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 0 },
-        { x: 1170, y: 650, radius: 44, teeth: 10, speed: -2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 3.14 },
-        { x: 800, y: 400, radius: 52, teeth: 12, speed: -2.4, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.25, phase: 0 },
+        { x: 430, y: 650, radius: 44, teeth: 10, speed: 2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 0, hazardous: true, overdrivePeriod: 4.6 },
+        { x: 1170, y: 650, radius: 44, teeth: 10, speed: -2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 3.14, hazardous: true, overdrivePeriod: 4.6 },
+        { x: 800, y: 400, radius: 52, teeth: 12, speed: -2.4, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.25, phase: 0, hazardous: true, overdrivePeriod: 4.4 },
+      ],
+      hazards: [
+        { type: 'saw_pendulum', pivotX: 460, pivotY: 155, length: 145, radius: 32, maxAngle: 0.74, freq: 1.5, phase: 0 },
+        { type: 'saw_pendulum', pivotX: 1140, pivotY: 155, length: 145, radius: 32, maxAngle: 0.74, freq: 1.5, phase: 3.14 },
+        { type: 'piston', x: 645, y: 318, w: 52, h: 50, dirX: 0, dirY: 1, travel: 120, period: 4.6, warnDuration: 0.9, strikeDuration: 0.2, holdDuration: 0.45, retractDuration: 0.95, phase: 0.4 },
+        { type: 'piston', x: 903, y: 318, w: 52, h: 50, dirX: 0, dirY: 1, travel: 120, period: 4.6, warnDuration: 0.9, strikeDuration: 0.2, holdDuration: 0.45, retractDuration: 0.95, phase: 2.5 },
+        { type: 'steam_jet', x: 110, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 4.5, warnDuration: 0.9, activeDuration: 1.5, phase: 0.2 },
+        { type: 'steam_jet', x: 1444, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 4.5, warnDuration: 0.9, activeDuration: 1.5, phase: 2.2 },
       ],
       furnaces: [
         { x: 400, y: 78, w: 220, h: 28 },

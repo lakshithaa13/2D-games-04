@@ -115,7 +115,8 @@
         this._drawArenaFrame(ctx, ww, wh, scene.level);
         this._drawPlatforms(ctx, platforms, scene.level.accentColor, scene.time);
         this._drawPillars(ctx, scene.level.pillars || []);
-        this._drawMovingGears(ctx, scene.movingGears || []);
+        this._drawMovingGears(ctx, scene.movingGears || [], scene.time);
+        this._drawHazards(ctx, scene.hazards || [], scene.time);
         this._drawVents(ctx, scene.level.vents || []);
         this._drawNodes(ctx, scene.nodes, scene.time);
         this._drawParticles(ctx, scene.particles);
@@ -133,6 +134,14 @@
 
       if (!isMenuBackdrop && scene.jolt) {
         this._drawJoltPressureOverlay(ctx, vw, vh, scene.jolt, scene.time);
+      }
+
+      if (!isMenuBackdrop && scene.player?.hitFlashTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 78, 69, ${Math.min(0.65, scene.player.hitFlashTimer * 2.4)})`;
+        ctx.lineWidth = 18;
+        ctx.strokeRect(0, 0, vw, vh);
+        ctx.restore();
       }
 
       if (!isMenuBackdrop && scene.gyro) {
@@ -963,7 +972,7 @@
       ctx.restore();
     }
 
-    _drawMovingGears(ctx, movingGears) {
+    _drawMovingGears(ctx, movingGears, time = 0) {
       for (const gear of movingGears) {
         ctx.save();
         // Brass guide rail showing gear patrol path
@@ -973,7 +982,9 @@
           const y1 = gear.moveAxis === 'y' ? gear.baseY - gear.moveRange : gear.baseY;
           const y2 = gear.moveAxis === 'y' ? gear.baseY + gear.moveRange : gear.baseY;
 
-          ctx.strokeStyle = 'rgba(219, 176, 92, 0.25)';
+          ctx.strokeStyle = gear.hazardous
+            ? 'rgba(255, 98, 89, 0.28)'
+            : 'rgba(219, 176, 92, 0.25)';
           ctx.lineWidth = 6;
           ctx.lineCap = 'round';
           ctx.beginPath();
@@ -981,7 +992,7 @@
           ctx.lineTo(x2, y2);
           ctx.stroke();
 
-          ctx.fillStyle = THEME.brassMid;
+          ctx.fillStyle = gear.hazardous ? '#ff6259' : THEME.brassMid;
           ctx.beginPath();
           ctx.arc(x1, y1, 5, 0, Math.PI * 2);
           ctx.arc(x2, y2, 5, 0, Math.PI * 2);
@@ -992,16 +1003,324 @@
         // Solid foreground gear body
         this._drawSingleGear(ctx, gear, 0.98);
 
-        // Collision flash ring or subtle amber rim indicator
+        // Hazard, Overdrive, Warning, or Collision Rim Indicator
+        const isWarn = gear.hazardPhase === 'WARNING';
+        const isOverdrive = gear.hazardPhase === 'OVERDRIVE';
+        const isHazard = Boolean(gear.hazardous) || isOverdrive;
+
         ctx.save();
         ctx.translate(gear.x, gear.y);
-        ctx.strokeStyle = gear.flashTimer > 0 ? THEME.aetherCyan : 'rgba(255, 155, 56, 0.45)';
-        ctx.lineWidth = gear.flashTimer > 0 ? 3.5 : 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, gear.radius * 0.84, 0, Math.PI * 2);
-        ctx.stroke();
+
+        if (isWarn) {
+          const pulse = 0.55 + Math.sin(time * 22) * 0.45;
+          ctx.setLineDash([7, 5]);
+          ctx.lineDashOffset = -time * 40;
+          ctx.strokeStyle = `rgba(255, 155, 56, ${pulse})`;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, gear.radius + 7, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        if (isHazard) {
+          ctx.strokeStyle = isOverdrive ? '#ff4840' : 'rgba(255, 86, 76, 0.85)';
+          ctx.lineWidth = isOverdrive ? 3.8 : 2.6;
+          if (this.glowScale > 0) {
+            ctx.shadowColor = '#ff5248';
+            ctx.shadowBlur = (isOverdrive ? 16 : 9) * this.glowScale;
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, gear.radius * 0.88, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Center hazard spark symbol
+          ctx.fillStyle = isOverdrive ? '#ff4840' : THEME.amberGlow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = gear.flashTimer > 0 ? THEME.aetherCyan : 'rgba(255, 155, 56, 0.45)';
+          ctx.lineWidth = gear.flashTimer > 0 ? 3.5 : 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, gear.radius * 0.84, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
       }
+    }
+
+    _drawHazards(ctx, hazards, time = 0) {
+      for (const h of hazards) {
+        if (h.type === 'piston') {
+          this._drawPistonHazard(ctx, h, time);
+        } else if (h.type === 'steam_jet') {
+          this._drawSteamJetHazard(ctx, h, time);
+        } else if (h.type === 'saw_pendulum') {
+          this._drawSawPendulumHazard(ctx, h, time);
+        }
+      }
+    }
+
+    _drawPistonHazard(ctx, h, time) {
+      const dx = h.dirX || 0;
+      const dy = h.dirY || 1;
+      const travel = h.travel || 100;
+      const isWarn = h.state === 'WARNING';
+      const isActive = h.state === 'STRIKE' || h.state === 'HOLD';
+      const jitterX = isWarn ? Math.sin(time * 58) * 2.2 : 0;
+      const jitterY = isWarn ? Math.cos(time * 52) * 1.8 : 0;
+
+      ctx.save();
+
+      // Caution stroke guide corridor
+      const zoneX = Math.min(h.baseX, h.baseX + dx * travel);
+      const zoneY = Math.min(h.baseY, h.baseY + dy * travel);
+      const zoneW = h.w + Math.abs(dx * travel);
+      const zoneH = h.h + Math.abs(dy * travel);
+
+      ctx.save();
+      ctx.setLineDash([7, 7]);
+      ctx.strokeStyle = isActive
+        ? 'rgba(255, 86, 76, 0.55)'
+        : isWarn
+        ? `rgba(255, 155, 56, ${0.45 + Math.sin(time * 18) * 0.3})`
+        : 'rgba(219, 176, 92, 0.14)';
+      ctx.lineWidth = isWarn || isActive ? 2 : 1.2;
+      ctx.strokeRect(zoneX + 2, zoneY + 2, zoneW - 4, zoneH - 4);
+      ctx.restore();
+
+      // Extending steel piston rod
+      const baseCx = h.baseX + h.w * 0.5;
+      const baseCy = h.baseY + h.h * 0.5;
+      const headCx = h.x + h.w * 0.5 + jitterX;
+      const headCy = h.y + h.h * 0.5 + jitterY;
+
+      ctx.strokeStyle = '#6c778b';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(baseCx - dx * 18, baseCy - dy * 18);
+      ctx.lineTo(headCx, headCy);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#b9c4d6';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(baseCx - dx * 18, baseCy - dy * 18);
+      ctx.lineTo(headCx, headCy);
+      ctx.stroke();
+
+      // Fixed mount collar at retracted origin
+      ctx.fillStyle = '#1b2029';
+      ctx.strokeStyle = isWarn ? THEME.amberGlow : THEME.brassMid;
+      ctx.lineWidth = 2;
+      ctx.fillRect(h.baseX - 4, h.baseY - 12, h.w + 8, 14);
+      ctx.strokeRect(h.baseX - 4, h.baseY - 12, h.w + 8, 14);
+
+      // Warning gauge strip on mount collar
+      if (isWarn || isActive) {
+        const fill = isActive ? 1 : h.warningRatio || 0;
+        ctx.fillStyle = isActive ? '#ff5248' : THEME.amberGlow;
+        ctx.fillRect(h.baseX, h.baseY - 9, h.w * fill, 7);
+      }
+
+      // Moving crusher head block
+      ctx.save();
+      ctx.translate(h.x + jitterX, h.y + jitterY);
+      const grad = ctx.createLinearGradient(0, 0, h.w, h.h);
+      grad.addColorStop(0, '#3a4252');
+      grad.addColorStop(0.5, '#202631');
+      grad.addColorStop(1, '#12151c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, h.w, h.h);
+
+      // Diagonal hazard caution stripes on crusher head
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(3, 3, h.w - 6, h.h - 6);
+      ctx.clip();
+      ctx.strokeStyle = isActive
+        ? 'rgba(255, 86, 76, 0.5)'
+        : isWarn
+        ? 'rgba(255, 165, 56, 0.42)'
+        : 'rgba(219, 176, 92, 0.18)';
+      ctx.lineWidth = 6;
+      for (let sx = -h.h; sx < h.w + h.h; sx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx + h.h, h.h);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.lineWidth = isActive || isWarn ? 2.8 : 2;
+      ctx.strokeStyle = isActive ? '#ff5248' : isWarn ? THEME.amberGlow : THEME.brassBright;
+      ctx.strokeRect(0, 0, h.w, h.h);
+
+      // Spike / impact flange teeth on leading strike face
+      ctx.fillStyle = isActive ? '#ff6259' : THEME.copperBright;
+      const toothCount = 4;
+      const step = h.w / toothCount;
+      for (let t = 0; t < toothCount; t += 1) {
+        const tx = t * step + step * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(tx - 5, h.h);
+        ctx.lineTo(tx, h.h + 7);
+        ctx.lineTo(tx + 5, h.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    _drawSteamJetHazard(ctx, h, time) {
+      const isWarn = h.state === 'WARNING';
+      const isActive = h.state === 'ACTIVE';
+      const nozzleY = (h.dirY || -1) < 0 ? h.y + h.h - 10 : h.y;
+
+      ctx.save();
+
+      // Caution jet column telegraph
+      if (isWarn) {
+        const pulse = 0.35 + Math.sin(time * 24) * 0.25;
+        ctx.fillStyle = `rgba(255, 155, 56, ${0.1 * pulse})`;
+        ctx.fillRect(h.x, h.y, h.w, h.h);
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = `rgba(255, 155, 56, ${0.65 * pulse + 0.2})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(h.x + 2, h.y + 2, h.w - 4, h.h - 4);
+        ctx.setLineDash([]);
+      }
+
+      // Active superheated steam/plasma jet stream
+      if (isActive) {
+        const jetGrad = ctx.createLinearGradient(0, h.y + h.h, 0, h.y);
+        jetGrad.addColorStop(0, 'rgba(255, 130, 56, 0.92)');
+        jetGrad.addColorStop(0.35, 'rgba(255, 220, 170, 0.85)');
+        jetGrad.addColorStop(0.8, 'rgba(220, 240, 248, 0.55)');
+        jetGrad.addColorStop(1, 'rgba(220, 240, 248, 0)');
+        ctx.fillStyle = jetGrad;
+        ctx.fillRect(h.x + 3, h.y, h.w - 6, h.h);
+
+        // Turbulent inner core plumes
+        for (let i = 0; i < 6; i += 1) {
+          const offset = ((time * 420 + i * 32) % h.h);
+          const py = h.y + h.h - offset;
+          const sway = Math.sin(time * 18 + i * 1.9) * (h.w * 0.22);
+          ctx.fillStyle = 'rgba(255, 246, 224, 0.7)';
+          ctx.beginPath();
+          ctx.arc(h.x + h.w * 0.5 + sway, py, 5 + (1 - offset / h.h) * 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Brass pressure nozzle housing
+      ctx.fillStyle = '#222732';
+      ctx.strokeStyle = isActive ? '#ff6259' : isWarn ? THEME.amberGlow : THEME.brassMid;
+      ctx.lineWidth = 2;
+      ctx.fillRect(h.x - 4, nozzleY, h.w + 8, 14);
+      ctx.strokeRect(h.x - 4, nozzleY, h.w + 8, 14);
+
+      if (isWarn || isActive) {
+        ctx.fillStyle = isActive ? '#ff5248' : THEME.amberGlow;
+        const pct = isActive ? 1 : h.warningRatio || 0;
+        ctx.fillRect(h.x, nozzleY + 4, h.w * pct, 6);
+      }
+
+      ctx.restore();
+    }
+
+    _drawSawPendulumHazard(ctx, h, time) {
+      const radius = h.radius || 30;
+      const len = h.length || 145;
+      const maxA = h.maxAngle || 0.72;
+      const isWarn = h.state === 'WARNING';
+
+      ctx.save();
+
+      // Dashed swing arc track
+      ctx.save();
+      ctx.setLineDash([6, 8]);
+      ctx.strokeStyle = isWarn
+        ? 'rgba(255, 155, 56, 0.42)'
+        : 'rgba(219, 176, 92, 0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(
+        h.pivotX,
+        h.pivotY,
+        len,
+        Math.PI * 0.5 - maxA,
+        Math.PI * 0.5 + maxA
+      );
+      ctx.stroke();
+      ctx.restore();
+
+      // Double suspension strut
+      ctx.strokeStyle = '#5a6478';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(h.pivotX, h.pivotY);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Brass ceiling pivot hub
+      ctx.fillStyle = '#1b2029';
+      ctx.strokeStyle = THEME.brassBright;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(h.pivotX, h.pivotY, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rotating serrated pendulum saw-blade
+      ctx.translate(h.x, h.y);
+      if (isWarn) {
+        const pulse = 0.5 + Math.sin(time * 24) * 0.4;
+        ctx.strokeStyle = `rgba(255, 155, 56, ${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.rotate(h.bladeAngle || 0);
+      const teeth = 12;
+      const step = (Math.PI * 2) / teeth;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i += 1) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.55;
+        ctx.lineTo(Math.cos(a0) * radius, Math.sin(a0) * radius);
+        ctx.lineTo(Math.cos(a1) * (radius * 0.72), Math.sin(a1) * (radius * 0.72));
+      }
+      ctx.closePath();
+
+      const bladeGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, radius);
+      bladeGrad.addColorStop(0, '#444c5c');
+      bladeGrad.addColorStop(0.65, '#8b96aa');
+      bladeGrad.addColorStop(1, '#ff6259');
+      ctx.fillStyle = bladeGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#ff5248';
+      ctx.stroke();
+
+      ctx.fillStyle = '#1a1e26';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = THEME.brassHighlight;
+      ctx.stroke();
+
+      ctx.restore();
     }
 
     _drawGears(ctx, gears, layer) {
@@ -1175,9 +1494,32 @@
         const tilt = plat.tiltAngle || 0;
         const stab = plat.gyroLinked ? (plat.stabilityRatio ?? 1) : 1;
         const isUnstable = Boolean(plat.isUnstable);
+        const uPhase = plat.unstablePhase || 'SOLID';
+        const shudderX = uPhase === 'WARNING' ? Math.sin(time * 58) * 2.5 : 0;
+
+        if (plat.collapsed) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(tilt);
+          ctx.setLineDash([7, 7]);
+          ctx.strokeStyle = 'rgba(255, 98, 89, 0.42)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-halfW, -halfH, plat.w, plat.h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(255, 98, 89, 0.72)';
+          ctx.font = 'bold 10px Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('COLLAPSED', 0, 0);
+          ctx.restore();
+          continue;
+        }
 
         ctx.save();
-        ctx.translate(cx, cy);
+        ctx.translate(cx + shudderX, cy);
+        const baseAlpha =
+          uPhase === 'RECOVERING' ? Math.max(0.35, 1 - (plat.warningRatio || 0)) : 1;
+        ctx.globalAlpha = baseAlpha;
 
         // Central hydraulic stabilizer fulcrum for gyro-linked platforms
         if (plat.gyroLinked) {
@@ -1248,9 +1590,9 @@
             : THEME.amberGlow
           : accentColor;
         ctx.fillStyle = stripColor;
-        ctx.globalAlpha = plat.gyroLinked ? 0.9 : 0.55;
+        ctx.globalAlpha = baseAlpha * (plat.gyroLinked ? 0.9 : 0.55);
         ctx.fillRect(-halfW + 10, -halfH + 2, plat.w - 20, plat.gyroLinked ? 3 : 2);
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = baseAlpha;
 
         // Rivets
         ctx.fillStyle = palette.highlight;
@@ -1260,21 +1602,34 @@
           ctx.fill();
         }
 
-        // Platform Angle & Balance Spirit Indicator on gyro-linked platforms
-        if (plat.gyroLinked) {
+        // Platform Angle & Balance Spirit Indicator on gyro-linked or unstable platforms
+        if (plat.gyroLinked || plat.unstable) {
           ctx.fillStyle = 'rgba(9, 11, 16, 0.85)';
-          ctx.fillRect(-34, -9, 68, 18);
-          ctx.strokeStyle = stripColor;
+          ctx.fillRect(-38, -9, 76, 18);
+          ctx.strokeStyle = uPhase === 'WARNING' ? '#ff6259' : stripColor;
           ctx.lineWidth = 1;
-          ctx.strokeRect(-34, -9, 68, 18);
+          ctx.strokeRect(-38, -9, 76, 18);
+
+          if (uPhase === 'WARNING') {
+            ctx.fillStyle = 'rgba(255, 98, 89, 0.42)';
+            ctx.fillRect(-37, -8, 74 * (plat.warningRatio || 0), 16);
+          }
 
           const deg = plat.tiltDeg || 0;
           const degText = `${deg > 0 ? '+' : ''}${deg}°`;
-          ctx.fillStyle = stripColor;
+          ctx.fillStyle = uPhase === 'WARNING' ? '#ff9b36' : stripColor;
           ctx.font = 'bold 10px Consolas, monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(isUnstable ? `WARN ${degText}` : `BAL ${degText}`, 0, 0.5);
+          const badge =
+            uPhase === 'WARNING'
+              ? 'DROP!'
+              : plat.unstable
+              ? `FRAG ${degText}`
+              : isUnstable
+              ? `WARN ${degText}`
+              : `BAL ${degText}`;
+          ctx.fillText(badge, 0, 0.5);
         }
 
         ctx.restore();
@@ -1581,6 +1936,33 @@
 
       ctx.save();
       ctx.translate(x, feetY);
+
+      if (player.reconstituteTimer > 0) {
+        const beamAlpha = Math.max(0.25, player.reconstituteTimer / 0.72);
+        const beamGrad = ctx.createLinearGradient(0, -height - 40, 0, 10);
+        beamGrad.addColorStop(0, 'rgba(77, 232, 224, 0)');
+        beamGrad.addColorStop(0.5, `rgba(77, 232, 224, ${0.55 * beamAlpha})`);
+        beamGrad.addColorStop(1, `rgba(255, 155, 56, ${0.45 * beamAlpha})`);
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(-22, -height - 32, 44, height + 36);
+        ctx.globalAlpha = 0.28;
+      } else if (player.invulnTimer > 0) {
+        ctx.globalAlpha = Math.sin(time * 28) > 0 ? 0.52 : 0.96;
+      }
+
+      if (player.hitFlashTimer > 0) {
+        ctx.strokeStyle = `rgba(255, 86, 76, ${Math.min(0.95, player.hitFlashTimer * 3.5)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -height * 0.5, 34, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (player.recovering) {
+        ctx.strokeStyle = `rgba(77, 232, 224, ${0.38 + Math.sin(time * 8) * 0.18})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -height * 0.5, 30, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Floor contact shadow when near/on ground
       ctx.save();

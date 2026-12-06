@@ -131,8 +131,11 @@
         wallContactY: player.y,
         ceilingHit: false,
         gearHit: false,
+        gearHazardous: false,
         gearContactX: 0,
         gearContactY: 0,
+        gearContactNx: 0,
+        gearContactNy: -1,
         gearImpactSpeed: 0,
         standingSurface: null,
       };
@@ -168,6 +171,7 @@
           const group = solidGroups[g];
           for (let i = 0; i < group.length; i += 1) {
             const rect = group[i];
+            if (rect.collapsed) continue;
             if (player.x + halfW <= rect.x || player.x - halfW >= rect.x + rect.w) continue;
 
             const { topY, bottomY } = this.getTiltedBoundsAtX(rect, player.x);
@@ -232,6 +236,7 @@
           const group = solidGroups[g];
           for (let i = 0; i < group.length; i += 1) {
             const rect = group[i];
+            if (rect.collapsed) continue;
             if (player.x + halfW <= rect.x || player.x - halfW >= rect.x + rect.w) continue;
 
             const { topY, bottomY } = this.getTiltedBoundsAtX(rect, player.x);
@@ -292,17 +297,20 @@
           player.y += hit.ny * hit.overlap;
 
           // Tangential rim velocity from rotating gear teeth
-          const rimSpeed = gear.speed * gear.radius;
+          const spinSpeed = gear.effectiveSpeed ?? gear.speed;
+          const rimSpeed = spinSpeed * gear.radius;
           const tangentVx = -hit.ny * rimSpeed;
           const tangentVy = hit.nx * rimSpeed;
+          const isHazardousGear =
+            Boolean(gear.hazardous) || gear.hazardPhase === 'OVERDRIVE';
 
           const relVx = player.vx - (gear.vx || 0);
           const relVy = player.vy - (gear.vy || 0);
           const normalVel = relVx * hit.nx + relVy * hit.ny;
           const impactSpeed = Math.abs(normalVel) + Math.abs(rimSpeed) * 0.25;
 
-          if (hit.ny < -0.58 && player.vy >= 0) {
-            // Landing on top crest of a moving gear
+          if (!isHazardousGear && hit.ny < -0.58 && player.vy >= 0) {
+            // Landing on top crest of a non-hazardous moving gear
             player.onGround = true;
             if (player.vy > peakFallVy) peakFallVy = player.vy;
             player.vy = gear.vy || 0;
@@ -310,11 +318,17 @@
             events.standingSurface = 'gear';
           } else if (normalVel < 0) {
             // Smooth bounce + tangential spin deflection off gear teeth
-            const restitution = 0.45;
+            const restitution = isHazardousGear ? 0.72 : 0.45;
             player.vx -= (1 + restitution) * normalVel * hit.nx;
             player.vy -= (1 + restitution) * normalVel * hit.ny;
             player.vx += tangentVx * 0.45;
             player.vy += tangentVy * 0.35;
+          }
+
+          if (isHazardousGear) {
+            events.gearHazardous = true;
+            events.gearContactNx = hit.nx;
+            events.gearContactNy = hit.ny;
           }
 
           if (!events.gearHit || impactSpeed > events.gearImpactSpeed) {

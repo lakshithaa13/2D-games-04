@@ -30,6 +30,12 @@
         isUnstable: false,
         playerOnPlatform: false,
         playerLoadOffset: 0,
+        unstable: Boolean(p.unstable),
+        unstablePhase: 'SOLID', // 'SOLID' | 'WARNING' | 'COLLAPSED' | 'RECOVERING'
+        unstableTimer: 0,
+        unstableDuration: 1.0,
+        warningRatio: 0,
+        collapsed: false,
       }));
     }
 
@@ -49,6 +55,38 @@
         const parity = i % 2 === 0 ? 1 : -0.75;
         plat.tiltVelocity += dir * (1.15 + str * 1.65) * parity;
         plat.y += str * 6;
+      }
+    }
+
+    /**
+     * Propagates mechanical hazard slams or thermal blasts into nearby platform stability.
+     * @param {Object[]} platforms
+     * @param {number} originX
+     * @param {number} originY
+     * @param {number} intensity 0..1
+     */
+    applyHazardImpulse(platforms, originX, originY, intensity = 0.7) {
+      if (!platforms) return;
+      const str = Math.max(0.15, Math.min(1, intensity));
+      for (let i = 0; i < platforms.length; i += 1) {
+        const plat = platforms[i];
+        if (!plat.gyroLinked && !plat.unstable) continue;
+        const cx = plat.x + plat.w * 0.5;
+        const cy = plat.y + plat.h * 0.5;
+        const dist = Math.hypot(cx - originX, cy - originY);
+        if (dist > 560) continue;
+
+        const falloff = 1 - dist / 560;
+        const pushDir = cx >= originX ? 1 : -1;
+        plat.tiltVelocity += pushDir * (0.95 + str * 1.4) * falloff;
+        plat.y += str * 5 * falloff;
+
+        if (plat.unstable && plat.unstablePhase === 'SOLID' && falloff > 0.48) {
+          plat.unstablePhase = 'WARNING';
+          plat.unstableDuration = 0.9;
+          plat.unstableTimer = 0.9;
+          plat.warningRatio = 0;
+        }
       }
     }
 
@@ -91,7 +129,7 @@
         const prevX = plat.x;
         const prevY = plat.y;
 
-        if (!plat.gyroLinked) {
+        if (!plat.gyroLinked && !plat.unstable) {
           plat.vx = 0;
           plat.vy = 0;
           plat.tiltAngle = 0;
@@ -103,8 +141,13 @@
           continue;
         }
 
-        const isLoaded = player.onGround && player.standingPlatformId === plat.id;
+        const isLoaded = !plat.collapsed && player.onGround && player.standingPlatformId === plat.id;
         plat.playerOnPlatform = isLoaded;
+
+        // Unstable platform collapse & recovery state machine
+        if (plat.unstable) {
+          this._updateUnstablePlatform(plat, isLoaded, stability, bothAligned, lullFactor, dt);
+        }
 
         let loadRatio = 0;
         if (isLoaded) {
@@ -175,7 +218,11 @@
 
         plat.tiltDeg = Math.round((plat.tiltAngle * 180) / Math.PI);
         plat.stabilityRatio = stability;
-        plat.isUnstable = Math.abs(plat.tiltDeg) >= 7 || stability < 0.45;
+        plat.isUnstable =
+          Math.abs(plat.tiltDeg) >= 7 ||
+          stability < 0.45 ||
+          plat.unstablePhase === 'WARNING' ||
+          plat.unstablePhase === 'COLLAPSED';
 
         if (plat.isUnstable) {
           unstableCount += 1;
@@ -200,6 +247,52 @@
         unstableCount,
         status,
       };
+    }
+
+    _updateUnstablePlatform(plat, isLoaded, stability, bothAligned, lullFactor, dt) {
+      if (plat.unstablePhase === 'SOLID') {
+        plat.collapsed = false;
+        plat.warningRatio = 0;
+        if (isLoaded || Math.abs(plat.tiltDeg) >= 10) {
+          const duration = bothAligned ? 1.25 : 0.75 + stability * 0.4;
+          plat.unstablePhase = 'WARNING';
+          plat.unstableDuration = duration;
+          plat.unstableTimer = duration;
+        }
+      } else if (plat.unstablePhase === 'WARNING') {
+        plat.collapsed = false;
+        plat.unstableTimer -= dt;
+        plat.warningRatio = Math.max(
+          0,
+          Math.min(1, 1 - plat.unstableTimer / Math.max(0.2, plat.unstableDuration))
+        );
+        // Shudder feedback prior to drop
+        plat.tiltVelocity += Math.sin(plat.unstableTimer * 48) * 1.8 * dt;
+        if (plat.unstableTimer <= 0) {
+          plat.unstablePhase = 'COLLAPSED';
+          plat.collapsed = true;
+          plat.warningRatio = 1;
+          plat.unstableTimer = 2.2;
+        }
+      } else if (plat.unstablePhase === 'COLLAPSED') {
+        plat.collapsed = true;
+        const recoverSpeed = (bothAligned ? 1.35 : 1) + lullFactor * 0.25;
+        plat.unstableTimer -= dt * recoverSpeed;
+        if (plat.unstableTimer <= 0) {
+          plat.unstablePhase = 'RECOVERING';
+          plat.collapsed = false;
+          plat.unstableDuration = 0.45;
+          plat.unstableTimer = 0.45;
+        }
+      } else if (plat.unstablePhase === 'RECOVERING') {
+        plat.collapsed = false;
+        plat.unstableTimer -= dt;
+        plat.warningRatio = Math.max(0, plat.unstableTimer / 0.45);
+        if (plat.unstableTimer <= 0) {
+          plat.unstablePhase = 'SOLID';
+          plat.warningRatio = 0;
+        }
+      }
     }
   }
 

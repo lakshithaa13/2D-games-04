@@ -34,6 +34,7 @@
       hudTilt: document.getElementById('hud-tilt'),
       hudWind: document.getElementById('hud-wind'),
       hudActivations: document.getElementById('hud-activations'),
+      hudIntegrity: document.getElementById('hud-integrity'),
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
@@ -248,6 +249,33 @@
           dom.hudActivations.classList.add('is-caution');
         } else {
           dom.hudActivations.classList.add('is-partial');
+        }
+      }
+      if (dom.hudIntegrity && snapshot.playerStatus) {
+        const ps = snapshot.playerStatus;
+        const pct = Math.max(0, Math.round(ps.integrity));
+        dom.hudIntegrity.classList.remove(
+          'is-stable',
+          'is-aligned',
+          'is-caution',
+          'is-unstable',
+          'is-jolting'
+        );
+        if (ps.reconstituteTimer > 0) {
+          dom.hudIntegrity.textContent = 'REBOOTING';
+          dom.hudIntegrity.classList.add('is-unstable', 'is-jolting');
+        } else if (ps.recovering) {
+          dom.hudIntegrity.textContent = `${pct}% REC`;
+          dom.hudIntegrity.classList.add('is-aligned');
+        } else if (pct >= 70) {
+          dom.hudIntegrity.textContent = `${pct}% OK`;
+          dom.hudIntegrity.classList.add('is-stable');
+        } else if (pct >= 35) {
+          dom.hudIntegrity.textContent = `${pct}% HIT`;
+          dom.hudIntegrity.classList.add('is-caution');
+        } else {
+          dom.hudIntegrity.textContent = `${pct}% CRIT`;
+          dom.hudIntegrity.classList.add('is-unstable');
         }
       }
       if (dom.hudState) {

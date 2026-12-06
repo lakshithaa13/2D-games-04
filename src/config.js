@@ -57,6 +57,11 @@
       coyoteTime: 0.11,
       jumpBufferTime: 0.12,
       stepInterval: 0.22,
+      maxIntegrity: 100,
+      hazardDamage: 34,
+      invulnDuration: 1.25,
+      recoveryDelay: 4.0,
+      recoveryRate: 11,
     }),
 
     particles: Object.freeze({

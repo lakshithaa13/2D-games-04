@@ -17,6 +17,7 @@
     ConveyorSystem,
     WindSystem,
     ExternalJoltSystem,
+    HazardSystem,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -82,6 +83,7 @@
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
+      this.warningSoundCooldown = 0;
       this.unstableSparkTimer = 0;
       this.lastReportedStability = -1;
       this.lastReportedRingKey = '';
@@ -89,6 +91,7 @@
       this.lastReportedWindKey = '';
       this.lastReportedJoltPhase = 'CALM';
       this.lastReportedActivationKey = '';
+      this.lastReportedIntegrityKey = '';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -102,6 +105,7 @@
       this.conveyorSystem = new ConveyorSystem();
       this.wind = new WindSystem();
       this.jolts = new ExternalJoltSystem();
+      this.hazardSystem = new HazardSystem();
       this.platformBalance = {
         maxAbsTiltDeg: 0,
         dominantTiltDeg: 0,
@@ -136,6 +140,13 @@
         groundConveyorSpeed: 0,
         groundSlopeAngle: 0,
         standingPlatformId: null,
+        integrity: GAME_CONFIG.player.maxIntegrity,
+        maxIntegrity: GAME_CONFIG.player.maxIntegrity,
+        invulnTimer: 0,
+        hitFlashTimer: 0,
+        recoveryDelayTimer: 0,
+        recovering: false,
+        reconstituteTimer: 0,
       };
 
       this._loop = this._loop.bind(this);
@@ -195,6 +206,7 @@
       this.gyroscope.reset();
       this.wind.reset(level.windMaxStrength || 0.65);
       this.jolts.reset(level.joltConfig);
+      this.hazardSystem.reset(level.hazards || [], safeIndex);
 
       const gyroSnap = this.gyroscope.getStateSnapshot();
       const windSnap = this.wind.getSnapshot();
@@ -210,6 +222,7 @@
       this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}/${windSnap.label}`;
       this.lastReportedJoltPhase = 'CALM';
       this.lastReportedActivationKey = '0/false';
+      this.lastReportedIntegrityKey = `${GAME_CONFIG.player.maxIntegrity}/false/0`;
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -224,6 +237,7 @@
       this.stepTimer = 0;
       this.clangCooldown = 0;
       this.gearFeedbackCooldown = 0;
+      this.warningSoundCooldown = 0;
       this.unstableSparkTimer = 0;
 
       this.player.x = level.spawn.x;
@@ -241,6 +255,12 @@
       this.player.groundConveyorSpeed = 0;
       this.player.groundSlopeAngle = 0;
       this.player.standingPlatformId = null;
+      this.player.integrity = this.player.maxIntegrity;
+      this.player.invulnTimer = 0;
+      this.player.hitFlashTimer = 0;
+      this.player.recoveryDelayTimer = 0;
+      this.player.recovering = false;
+      this.player.reconstituteTimer = 0;
 
       this.camera.setWorldSize(
         level.worldWidth || GAME_CONFIG.worldWidth,
@@ -379,7 +399,9 @@
       }
 
       for (const gear of this.movingGears) {
-        gear.angle += gear.speed * dt;
+        const effSpeed = gear.speed * (gear.speedMultiplier || 1);
+        gear.effectiveSpeed = effSpeed;
+        gear.angle += effSpeed * dt;
         if (gear.flashTimer > 0) {
           gear.flashTimer = Math.max(0, gear.flashTimer - dt);
         }
@@ -411,6 +433,35 @@
       this._updateWindParticles(level, windSnap, dt);
 
       const joltEvent = this.jolts.update(dt, windSnap.signedForce);
+      const hazardEvents = this.hazardSystem.update(dt, this.movingGears);
+      if (this.warningSoundCooldown > 0) {
+        this.warningSoundCooldown = Math.max(0, this.warningSoundCooldown - dt);
+      }
+      if (hazardEvents.warningCount > 0 && this.warningSoundCooldown <= 0) {
+        this.warningSoundCooldown = 0.25;
+        this.audio?.playWarningTick();
+      }
+      for (const slam of hazardEvents.slams) {
+        this.platformBalancer.applyHazardImpulse(
+          this.platforms,
+          slam.x,
+          slam.y,
+          slam.intensity
+        );
+        this.gyroscope.perturb(0.05 * slam.intensity);
+        this.camera.addShake(3.0 + slam.intensity * 3.5, 0.2);
+        this.audio?.playPistonSlam();
+        this._spawnSparks(slam.x, slam.y, THEME.amberGlow, 10);
+      }
+      for (const jet of hazardEvents.jetBursts) {
+        this.platformBalancer.applyHazardImpulse(
+          this.platforms,
+          jet.x,
+          jet.y,
+          jet.intensity * 0.5
+        );
+        this._spawnSparks(jet.x, jet.y, THEME.amberGlow, 6);
+      }
       const crankInput = this.input.getGyroCrankAxis();
       const trimInput = this.input.getGyroTrimAxis();
 
@@ -525,13 +576,35 @@
       const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
       const windKey = `${windSnap.dirSign}/${windSnap.percent}/${windSnap.label}`;
       const actKey = `${gyroSnap.activationCount}/${gyroSnap.reversalNoticeActive}`;
+
+      this._updatePlayerHealthAndRecovery(level, gyroSnap, dt);
+
+      if (this.player.reconstituteTimer <= 0) {
+        this._updatePlayer(level, dt, windSnap.signedForce);
+        const hazardHit = this.hazardSystem.checkPlayerCollision(
+          this.player,
+          this.collision
+        );
+        if (hazardHit) {
+          this._applyPlayerDamage(
+            GAME_CONFIG.player.hazardDamage * hazardHit.damageScale,
+            hazardHit.nx,
+            hazardHit.ny,
+            hazardHit.contactX,
+            hazardHit.contactY
+          );
+        }
+      }
+
+      const integrityKey = `${Math.round(this.player.integrity)}/${this.player.recovering}/${this.player.reconstituteTimer > 0 ? 1 : 0}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
         ringKey !== this.lastReportedRingKey ||
         tiltKey !== this.lastReportedTiltKey ||
         windKey !== this.lastReportedWindKey ||
         joltSnap.phase !== this.lastReportedJoltPhase ||
-        actKey !== this.lastReportedActivationKey
+        actKey !== this.lastReportedActivationKey ||
+        integrityKey !== this.lastReportedIntegrityKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
@@ -539,10 +612,10 @@
         this.lastReportedWindKey = windKey;
         this.lastReportedJoltPhase = joltSnap.phase;
         this.lastReportedActivationKey = actKey;
+        this.lastReportedIntegrityKey = integrityKey;
         this._emitHud();
       }
 
-      this._updatePlayer(level, dt, windSnap.signedForce);
       this.camera.update(this.player.x, this.player.y, dt);
       this._checkNodes();
     }
@@ -696,6 +769,16 @@
         }
       }
 
+      if (col.gearHit && col.gearHazardous) {
+        this._applyPlayerDamage(
+          GAME_CONFIG.player.hazardDamage * 0.85,
+          col.gearContactNx,
+          col.gearContactNy,
+          col.gearContactX,
+          col.gearContactY
+        );
+      }
+
       // Spring squash/stretch smoothly back to (1, 1)
       const spring = 1 - Math.exp(-14 * dt);
       player.scaleX += (1 - player.scaleX) * spring;
@@ -791,12 +874,121 @@
       }
 
       if (newlyAttuned) {
+        if (this.player.integrity < this.player.maxIntegrity) {
+          this.player.integrity = Math.min(
+            this.player.maxIntegrity,
+            this.player.integrity + 35
+          );
+          this.player.recoveryDelayTimer = 0;
+        }
         this._emitHud();
         if (attunedCount === this.nodes.length) {
           this.clearedLevels.add(this.levelIndex);
           this.setState(GAME_STATES.LEVEL_COMPLETE);
         }
       }
+    }
+
+    _updatePlayerHealthAndRecovery(level, gyroSnap, dt) {
+      const p = this.player;
+      const cfg = GAME_CONFIG.player;
+
+      if (p.invulnTimer > 0) {
+        p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      }
+      if (p.hitFlashTimer > 0) {
+        p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
+      }
+
+      if (p.reconstituteTimer > 0) {
+        p.reconstituteTimer = Math.max(0, p.reconstituteTimer - dt);
+        p.recovering = false;
+        if (p.reconstituteTimer === 0) {
+          p.integrity = p.maxIntegrity;
+          p.x = level.spawn.x;
+          p.y = level.spawn.y;
+          p.vx = 0;
+          p.vy = 0;
+          p.onGround = false;
+          p.invulnTimer = 1.5;
+          p.recoveryDelayTimer = 0;
+          this._spawnBurst(p.x, p.y, THEME.aetherCyan, 18);
+          this.shockwaves.push({
+            x: p.x,
+            y: p.y,
+            startRadius: 12,
+            endRadius: 72,
+            age: 0,
+            duration: 0.42,
+            color: THEME.aetherCyan,
+          });
+          this.audio?.playRecover();
+          this._emitHud();
+        }
+        return;
+      }
+
+      if (p.integrity < p.maxIntegrity) {
+        if (p.recoveryDelayTimer > 0) {
+          p.recoveryDelayTimer = Math.max(0, p.recoveryDelayTimer - dt);
+          p.recovering = false;
+        } else {
+          p.recovering = true;
+          const rateBoost = gyroSnap.bothAligned ? 1.45 : gyroSnap.stability >= 0.65 ? 1.15 : 0.85;
+          p.integrity = Math.min(p.maxIntegrity, p.integrity + cfg.recoveryRate * rateBoost * dt);
+          if (p.integrity >= p.maxIntegrity) {
+            p.recovering = false;
+            this.audio?.playRecover();
+          }
+        }
+      } else {
+        p.recovering = false;
+      }
+    }
+
+    _applyPlayerDamage(amount, nx = 0, ny = -1, contactX = null, contactY = null) {
+      const p = this.player;
+      const cfg = GAME_CONFIG.player;
+      if (p.invulnTimer > 0 || p.reconstituteTimer > 0) return;
+
+      p.integrity = Math.max(0, p.integrity - amount);
+      p.invulnTimer = cfg.invulnDuration;
+      p.hitFlashTimer = 0.28;
+      p.recoveryDelayTimer = cfg.recoveryDelay;
+      p.recovering = false;
+
+      // Knockback impulse away from hazard
+      const pushX = Math.abs(nx) > 0.15 ? Math.sign(nx) : -p.facing;
+      p.vx = pushX * 310;
+      p.vy = Math.min(-240, (ny || -0.7) * 320);
+      p.onGround = false;
+      p.scaleX = 1.24;
+      p.scaleY = 0.78;
+
+      const fxX = contactX ?? p.x;
+      const fxY = contactY ?? p.y;
+      this._spawnBurst(fxX, fxY, '#ff6259', 14);
+      this.shockwaves.push({
+        x: fxX,
+        y: fxY,
+        startRadius: 10,
+        endRadius: 68,
+        age: 0,
+        duration: 0.36,
+        color: '#ff6259',
+      });
+      this.camera.addShake(6.5, 0.25);
+      this.gyroscope.perturb(0.08);
+      this.audio?.playDamage();
+
+      if (p.integrity <= 0) {
+        p.reconstituteTimer = 0.72;
+        p.vx = 0;
+        p.vy = 0;
+        this._spawnBurst(p.x, p.y, THEME.amberGlow, 18);
+      }
+
+      this._emitHud();
     }
 
     _updateWindParticles(level, windSnap, dt) {
@@ -972,6 +1164,8 @@
         level,
         gears: this.gears,
         movingGears: this.movingGears,
+        hazards: this.hazardSystem.hazards,
+        hazardTelemetry: this.hazardSystem.getSnapshot(),
         platforms: this.platforms,
         conveyors: this.conveyors,
         gyro: this.gyroscope.getStateSnapshot(),
@@ -1000,6 +1194,14 @@
         platformBalance: { ...this.platformBalance },
         wind: this.wind.getSnapshot(),
         jolt: this.jolts.getSnapshot(),
+        hazardTelemetry: this.hazardSystem.getSnapshot(),
+        playerStatus: {
+          integrity: this.player.integrity,
+          maxIntegrity: this.player.maxIntegrity,
+          invulnTimer: this.player.invulnTimer,
+          recovering: this.player.recovering,
+          reconstituteTimer: this.player.reconstituteTimer,
+        },
       };
     }
 
