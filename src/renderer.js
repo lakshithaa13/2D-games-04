@@ -1453,36 +1453,60 @@
     }
 
     _drawWindOverlay(ctx, vw, vh, wind, time) {
+      const lull = wind.lullFactor ?? 0;
       const strength = Math.min(1, Math.abs(wind.signedForce));
-      if (strength < 0.08) return;
-
-      const dir = wind.signedForce >= 0 ? 1 : -1;
-      const ribbonCount = 5;
-      const speed = (140 + strength * 340) * dir;
 
       ctx.save();
-      for (let i = 0; i < ribbonCount; i += 1) {
-        const baseY = 110 + i * 125;
-        const travel = ((time * speed + i * 260) % (vw + 320) + (vw + 320)) % (vw + 320) - 160;
-        const len = 110 + strength * 130;
 
-        const grad = ctx.createLinearGradient(travel - len * 0.5, baseY, travel + len * 0.5, baseY);
-        grad.addColorStop(0, 'rgba(77, 232, 224, 0)');
-        grad.addColorStop(0.5, `rgba(180, 235, 235, ${0.06 + strength * 0.14})`);
-        grad.addColorStop(1, 'rgba(77, 232, 224, 0)');
-
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = 1.6 + strength * 1.4;
-        ctx.beginPath();
-        for (let s = 0; s <= 12; s += 1) {
-          const t = s / 12;
-          const sx = travel - len * 0.5 + t * len;
-          const sy = baseY + Math.sin(t * Math.PI * 2 + time * 4 + i) * (5 + strength * 6);
-          if (s === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        }
-        ctx.stroke();
+      // Calm period atmosphere: tranquil cool cyan-silver mist wash
+      if (lull > 0.08) {
+        const calmGrad = ctx.createLinearGradient(0, 0, 0, vh);
+        calmGrad.addColorStop(0, `rgba(92, 212, 224, ${0.075 * lull})`);
+        calmGrad.addColorStop(0.5, `rgba(140, 225, 235, ${0.04 * lull})`);
+        calmGrad.addColorStop(1, `rgba(60, 150, 170, ${0.06 * lull})`);
+        ctx.fillStyle = calmGrad;
+        ctx.fillRect(0, 0, vw, vh);
       }
+
+      // Active wind/gust ribbons (fade smoothly during calm lulls)
+      if (strength >= 0.1) {
+        const dir = wind.signedForce >= 0 ? 1 : -1;
+        const ribbonCount = wind.label === 'GUST' ? 6 : 4;
+        const speed = (140 + strength * 360) * dir;
+
+        for (let i = 0; i < ribbonCount; i += 1) {
+          const baseY = 105 + i * 112;
+          const travel =
+            (((time * speed + i * 260) % (vw + 320)) + (vw + 320)) % (vw + 320) - 160;
+          const len = 110 + strength * 140;
+
+          const grad = ctx.createLinearGradient(
+            travel - len * 0.5,
+            baseY,
+            travel + len * 0.5,
+            baseY
+          );
+          const ribbonTint =
+            wind.label === 'GUST' ? '255, 198, 122' : '180, 235, 235';
+          grad.addColorStop(0, `rgba(${ribbonTint}, 0)`);
+          grad.addColorStop(0.5, `rgba(${ribbonTint}, ${0.06 + strength * 0.15})`);
+          grad.addColorStop(1, `rgba(${ribbonTint}, 0)`);
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6 + strength * 1.5;
+          ctx.beginPath();
+          for (let s = 0; s <= 12; s += 1) {
+            const t = s / 12;
+            const sx = travel - len * 0.5 + t * len;
+            const sy =
+              baseY + Math.sin(t * Math.PI * 2 + time * 4 + i) * (5 + strength * 7);
+            if (s === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+      }
+
       ctx.restore();
     }
 

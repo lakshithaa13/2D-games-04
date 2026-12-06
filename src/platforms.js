@@ -62,9 +62,10 @@
      * @param {number} time
      * @param {number} dt
      * @param {number} [windForce=0]
+     * @param {number} [lullFactor=0]
      * @returns {{ maxAbsTiltDeg: number, dominantTiltDeg: number, unstableCount: number, status: string }}
      */
-    update(platforms, gyroSnapshot, player, time, dt, windForce = 0) {
+    update(platforms, gyroSnapshot, player, time, dt, windForce = 0, lullFactor = 0) {
       if (!platforms || dt <= 0) {
         return {
           maxAbsTiltDeg: 0,
@@ -130,9 +131,10 @@
               4.4
             : 0;
 
-        // 5. Restoring spring & viscous rotational damping (strong smooth recovery when aligned/stable)
-        const stiffness = (bothAligned ? 28.0 : 5.5 + stability * 20.0);
-        const damping = 3.8 + stability * 3.2;
+        // 5. Restoring spring & viscous rotational damping (boosted during calm lulls)
+        const lullBoost = 1 + lullFactor * 0.45;
+        const stiffness = (bothAligned ? 28.0 : 5.5 + stability * 20.0) * lullBoost;
+        const damping = (3.8 + stability * 3.2) * (1 + lullFactor * 0.25);
         const restoringTorque = -plat.tiltAngle * stiffness;
         const dampingTorque = -plat.tiltVelocity * damping;
 

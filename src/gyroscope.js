@@ -116,9 +116,10 @@
      * @param {number} innerInput -1 (Z/J), 0, or +1 (C/L)
      * @param {number} dt
      * @param {number} [windForce=0] Signed wind force in [-1, +1]
+     * @param {number} [lullFactor=0] Calm lull factor in [0, 1]
      * @returns {{ crankTicked: boolean, justAligned: boolean }}
      */
-    update(outerInput, innerInput, dt, windForce = 0) {
+    update(outerInput, innerInput, dt, windForce = 0, lullFactor = 0) {
       this.isCranking = outerInput !== 0 || innerInput !== 0;
       if (this.impactFlashTimer > 0) {
         this.impactFlashTimer = Math.max(0, this.impactFlashTimer - dt);
@@ -170,7 +171,7 @@
 
       const justAligned = !wasBothAligned && this.bothAligned;
 
-      // Combine rotational momentum + alignment accuracy into gyroscopic stability
+      // Combine rotational momentum + alignment accuracy + calm-lull recovery into stability
       const momentumScore = Math.min(
         1,
         (Math.abs(this.outerVelocity) + Math.abs(this.innerVelocity)) / 4.0
@@ -178,10 +179,14 @@
       const outerAlignScore = Math.max(0, 1 - outerDiff / 110);
       const innerAlignScore = Math.max(0, 1 - innerDiff / 110);
       const alignScore = (outerAlignScore + innerAlignScore) * 0.5;
+      const lullCalmBonus = lullFactor * 0.08;
 
       const targetStability = this.bothAligned
         ? 1
-        : Math.max(0.14, Math.min(1, 0.16 + 0.44 * momentumScore + 0.42 * alignScore));
+        : Math.max(
+            0.14,
+            Math.min(1, 0.16 + 0.44 * momentumScore + 0.4 * alignScore + lullCalmBonus)
+          );
 
       const stabRate = this.bothAligned ? 5.0 : this.isCranking ? 3.2 : 1.5;
       this.stability += (targetStability - this.stability) * (1 - Math.exp(-stabRate * dt));

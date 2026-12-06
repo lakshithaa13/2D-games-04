@@ -225,14 +225,15 @@
         const w = snapshot.wind;
         const arrow = w.dirSign > 0 ? '→' : w.dirSign < 0 ? '←' : '•';
         const pct = String(w.percent).padStart(2, '0');
-        dom.hudWind.textContent = `${arrow} ${pct}%`;
-        dom.hudWind.classList.remove('is-stable', 'is-caution', 'is-unstable');
-        if (w.percent >= 60) {
-          dom.hudWind.classList.add('is-unstable');
-        } else if (w.percent >= 25) {
-          dom.hudWind.classList.add('is-caution');
-        } else {
+        const modeTag = w.label === 'LULL' ? 'LULL' : w.label === 'GUST' ? 'GUST' : 'BRZ';
+        dom.hudWind.textContent = `${arrow} ${pct}% ${modeTag}`;
+        dom.hudWind.classList.remove('is-stable', 'is-partial', 'is-caution', 'is-unstable');
+        if (w.label === 'LULL') {
           dom.hudWind.classList.add('is-stable');
+        } else if (w.label === 'GUST') {
+          dom.hudWind.classList.add('is-unstable');
+        } else {
+          dom.hudWind.classList.add('is-partial');
         }
       }
       if (dom.hudActivations && snapshot.gyro) {

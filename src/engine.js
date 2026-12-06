@@ -207,7 +207,7 @@
         status: 'BALANCED',
       };
       this.lastReportedTiltKey = '0/BALANCED';
-      this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}`;
+      this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}/${windSnap.label}`;
       this.lastReportedJoltPhase = 'CALM';
       this.lastReportedActivationKey = '0/false';
 
@@ -440,7 +440,13 @@
         }
       }
 
-      const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt, windSnap.signedForce);
+      const gyroEvents = this.gyroscope.update(
+        crankInput,
+        trimInput,
+        dt,
+        windSnap.signedForce,
+        windSnap.lullFactor
+      );
 
       if (joltEvent.triggered) {
         this.gyroscope.applyExternalImpact(joltEvent.direction, joltEvent.intensity);
@@ -494,7 +500,8 @@
         this.player,
         this.time,
         dt,
-        windSnap.signedForce
+        windSnap.signedForce,
+        windSnap.lullFactor
       );
       this.conveyorSystem.update(this.conveyors, gyroSnap, this.time, dt);
 
@@ -516,7 +523,7 @@
       const joltSnap = this.jolts.getSnapshot();
       const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
       const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
-      const windKey = `${windSnap.dirSign}/${windSnap.percent}`;
+      const windKey = `${windSnap.dirSign}/${windSnap.percent}/${windSnap.label}`;
       const actKey = `${gyroSnap.activationCount}/${gyroSnap.reversalNoticeActive}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
@@ -795,16 +802,37 @@
     _updateWindParticles(level, windSnap, dt) {
       if (this.settings.steamFx === 'off') return;
       const strength = Math.abs(windSnap.signedForce);
-      if (strength < 0.12) return;
-
+      const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
+      const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
       const rateMult = this.settings.steamFx === 'reduced' ? 2.4 : 1;
+
+      // Calm Lull atmosphere: gentle floating dust motes instead of sharp wind streaks
+      if (windSnap.label === 'LULL' || strength < 0.16) {
+        this.windParticleTimer += dt;
+        if (this.windParticleTimer < 0.22 * rateMult) return;
+        this.windParticleTimer = 0;
+
+        this._spawnParticle({
+          x: this.camera.x + Math.random() * GAME_CONFIG.logicalWidth,
+          y: 120 + Math.random() * (worldH - 220),
+          vx: windSnap.signedForce * 42 + (Math.random() - 0.5) * 14,
+          vy: -(10 + Math.random() * 14),
+          size: 2.2 + Math.random() * 1.6,
+          maxLife: 2.0 + Math.random() * 1.1,
+          color: 'rgba(130, 238, 240, 0.72)',
+          alpha: 0.45,
+          glow: true,
+          grow: false,
+          streak: false,
+        });
+        return;
+      }
+
       const interval = Math.max(0.035, (0.14 - strength * 0.09) * rateMult);
       this.windParticleTimer += dt;
       if (this.windParticleTimer < interval) return;
       this.windParticleTimer = 0;
 
-      const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
-      const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
       const dir = windSnap.signedForce >= 0 ? 1 : -1;
       const speed = (320 + strength * 460) * dir;
 
@@ -815,7 +843,7 @@
         vy: (Math.random() - 0.5) * 24,
         size: 1.5 + strength * 1.2,
         maxLife: 0.9 + Math.random() * 0.6,
-        color: strength >= 0.6 ? 'rgba(245, 214, 138, 0.78)' : 'rgba(140, 232, 232, 0.72)',
+        color: windSnap.label === 'GUST' ? 'rgba(245, 214, 138, 0.82)' : 'rgba(140, 232, 232, 0.72)',
         alpha: 0.38 + strength * 0.32,
         glow: false,
         grow: false,
