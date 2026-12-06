@@ -128,10 +128,18 @@
         const plat = platforms[i];
         const prevX = plat.x;
         const prevY = plat.y;
+        const moveOffset =
+          plat.moveRange > 0
+            ? Math.sin(time * (plat.moveFreq || 1) + (plat.phase || 0)) * plat.moveRange
+            : 0;
+        const targetX = plat.baseX + (plat.moveAxis === 'x' ? moveOffset : 0);
+        const targetBaseY = plat.baseY + (plat.moveAxis === 'y' ? moveOffset : 0);
 
         if (!plat.gyroLinked && !plat.unstable) {
-          plat.vx = 0;
-          plat.vy = 0;
+          plat.x = targetX;
+          plat.y = targetBaseY;
+          plat.vx = (plat.x - prevX) / dt;
+          plat.vy = (plat.y - prevY) / dt;
           plat.tiltAngle = 0;
           plat.tiltVelocity = 0;
           plat.tiltDeg = 0;
@@ -206,9 +214,8 @@
           plat.tiltVelocity = 0;
         }
 
-        // Gentle vertical sag + recovery tied to gyroscope stability
-        const targetY = plat.baseY + sagFactor * sagFactor * 22;
-        const targetX = plat.baseX;
+        // Gentle vertical sag + moving path + recovery tied to gyroscope stability
+        const targetY = targetBaseY + sagFactor * sagFactor * 22;
         const spring = 1 - Math.exp(-(bothAligned ? 10.5 : 7.0) * dt);
 
         plat.x += (targetX - plat.x) * spring;

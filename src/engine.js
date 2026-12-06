@@ -24,6 +24,41 @@
   } = GYROFORGE;
 
   const SETTINGS_STORAGE_KEY = 'gyroforge_settings_v1';
+  const PROGRESS_STORAGE_KEY = 'gyroforge_progress_v1';
+
+  function loadStoredProgress() {
+    try {
+      const raw = global.localStorage?.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return { clearedLevels: [], maxUnlockedIndex: 0 };
+      const parsed = JSON.parse(raw);
+      const cleared = Array.isArray(parsed?.clearedLevels)
+        ? parsed.clearedLevels.filter((n) => Number.isInteger(n) && n >= 0)
+        : [];
+      const maxUnlocked = Number.isInteger(parsed?.maxUnlockedIndex)
+        ? Math.max(0, parsed.maxUnlockedIndex)
+        : 0;
+      return {
+        clearedLevels: cleared,
+        maxUnlockedIndex: Math.max(maxUnlocked, cleared.length > 0 ? Math.max(...cleared) + 1 : 0),
+      };
+    } catch {
+      return { clearedLevels: [], maxUnlockedIndex: 0 };
+    }
+  }
+
+  function saveStoredProgress(clearedLevels, maxUnlockedIndex) {
+    try {
+      global.localStorage?.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify({
+          clearedLevels: Array.from(clearedLevels),
+          maxUnlockedIndex,
+        })
+      );
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }
 
   function loadStoredSettings() {
     try {
@@ -67,7 +102,19 @@
       this.state = GAME_STATES.MENU;
       this.returnState = GAME_STATES.MENU;
       this.levelIndex = 0;
-      this.clearedLevels = new Set();
+      const storedProgress = loadStoredProgress();
+      this.clearedLevels = new Set(storedProgress.clearedLevels);
+      this.maxUnlockedIndex = Math.min(
+        getLevelCount() - 1,
+        storedProgress.maxUnlockedIndex
+      );
+      this.justUnlockedLevelIndex = null;
+      this.levelProgress = {
+        gyroCalibrated: false,
+        platformsBalanced: false,
+        conveyorReversals: 0,
+      };
+      this.lastReportedObjectiveKey = '';
       this.settings = loadStoredSettings();
       if (this.audio) {
         this.audio.setEnabled(this.settings.soundEnabled);
@@ -168,10 +215,26 @@
       }
     }
 
+    isLevelUnlocked(index) {
+      return index >= 0 && index <= this.maxUnlockedIndex;
+    }
+
     loadLevel(index, enterPlaying = true) {
       const count = getLevelCount();
       const safeIndex = Math.max(0, Math.min(count - 1, index));
+      if (!this.isLevelUnlocked(safeIndex)) {
+        if (enterPlaying) {
+          this.audio?.playClang(0.35);
+        }
+        return false;
+      }
       this.levelIndex = safeIndex;
+      this.justUnlockedLevelIndex = null;
+      this.levelProgress = {
+        gyroCalibrated: false,
+        platformsBalanced: false,
+        conveyorReversals: 0,
+      };
       const level = getLevelByIndex(safeIndex);
 
       this.gears = level.gears.map((g) => ({
@@ -223,6 +286,7 @@
       this.lastReportedJoltPhase = 'CALM';
       this.lastReportedActivationKey = '0/false';
       this.lastReportedIntegrityKey = `${GAME_CONFIG.player.maxIntegrity}/false/0`;
+      this.lastReportedObjectiveKey = '';
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -273,6 +337,7 @@
       } else {
         this._emitHud();
       }
+      return true;
     }
 
     setState(nextState) {
@@ -317,6 +382,9 @@
 
     resetProgress() {
       this.clearedLevels.clear();
+      this.maxUnlockedIndex = 0;
+      this.justUnlockedLevelIndex = null;
+      saveStoredProgress(this.clearedLevels, this.maxUnlockedIndex);
       this.loadLevel(0, false);
       this._emitState();
       this._emitHud();
@@ -343,7 +411,10 @@
     }
 
     advanceToNextLevel() {
-      const next = (this.levelIndex + 1) % getLevelCount();
+      const next =
+        this.levelIndex + 1 < getLevelCount() && this.isLevelUnlocked(this.levelIndex + 1)
+          ? this.levelIndex + 1
+          : 0;
       this.loadLevel(next, true);
     }
 
@@ -380,7 +451,11 @@
 
       for (let i = 1; i <= GAME_CONFIG.totalLevels; i += 1) {
         if (this.input.wasKeyJustPressed(`Digit${i}`)) {
-          this.loadLevel(i - 1, true);
+          if (this.isLevelUnlocked(i - 1)) {
+            this.loadLevel(i - 1, true);
+          } else {
+            this.audio?.playClang(0.35);
+          }
           break;
         }
       }
@@ -468,6 +543,7 @@
       if (this.input.wasGyroActivationJustPressed()) {
         const act = this.gyroscope.registerActivation();
         if (act.shouldReverse) {
+          this.levelProgress.conveyorReversals += 1;
           const reversed = this.conveyorSystem.reverseAdjacentConveyors(this.conveyors);
           this.audio?.playConveyorReverse();
           this.camera.addShake(3.2, 0.18);
@@ -556,6 +632,18 @@
       );
       this.conveyorSystem.update(this.conveyors, gyroSnap, this.time, dt);
 
+      // Track per-level instructional / mechanical objectives
+      if (gyroSnap.bothAligned && !this.levelProgress.gyroCalibrated) {
+        this.levelProgress.gyroCalibrated = true;
+      }
+      if (
+        this.levelProgress.gyroCalibrated &&
+        this.platformBalance.status === 'BALANCED' &&
+        !this.levelProgress.platformsBalanced
+      ) {
+        this.levelProgress.platformsBalanced = true;
+      }
+
       // Emit warning sparks from unstable platforms
       if (this.platformBalance.unstableCount > 0) {
         this.unstableSparkTimer += dt;
@@ -596,6 +684,8 @@
         }
       }
 
+      const objSummary = this._getObjectiveStates(level);
+      const objectiveKey = `${objSummary.completedCount}/${objSummary.totalCount}`;
       const integrityKey = `${Math.round(this.player.integrity)}/${this.player.recovering}/${this.player.reconstituteTimer > 0 ? 1 : 0}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
@@ -604,7 +694,8 @@
         windKey !== this.lastReportedWindKey ||
         joltSnap.phase !== this.lastReportedJoltPhase ||
         actKey !== this.lastReportedActivationKey ||
-        integrityKey !== this.lastReportedIntegrityKey
+        integrityKey !== this.lastReportedIntegrityKey ||
+        objectiveKey !== this.lastReportedObjectiveKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
@@ -613,11 +704,13 @@
         this.lastReportedJoltPhase = joltSnap.phase;
         this.lastReportedActivationKey = actKey;
         this.lastReportedIntegrityKey = integrityKey;
+        this.lastReportedObjectiveKey = objectiveKey;
         this._emitHud();
       }
 
       this.camera.update(this.player.x, this.player.y, dt);
       this._checkNodes();
+      this._checkLevelCompletion();
     }
 
     _updatePlayer(level, dt, windForce = 0) {
@@ -882,11 +975,72 @@
           this.player.recoveryDelayTimer = 0;
         }
         this._emitHud();
-        if (attunedCount === this.nodes.length) {
-          this.clearedLevels.add(this.levelIndex);
-          this.setState(GAME_STATES.LEVEL_COMPLETE);
-        }
       }
+    }
+
+    _getObjectiveStates(level) {
+      const attunedCount = this.nodes.filter((n) => n.attuned).length;
+      const defs = level?.objectives || [
+        {
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: this.nodes.length,
+        },
+      ];
+
+      let completedCount = 0;
+      const items = defs.map((def) => {
+        const target = def.target || 1;
+        let current = 0;
+        if (def.type === 'alignGyro') {
+          current = this.levelProgress.gyroCalibrated ? 1 : 0;
+        } else if (def.type === 'balancePlatforms') {
+          current = this.levelProgress.platformsBalanced ? 1 : 0;
+        } else if (def.type === 'triggerReversal') {
+          current = Math.min(target, this.levelProgress.conveyorReversals);
+        } else {
+          current = Math.min(target, attunedCount);
+        }
+        const done = current >= target;
+        if (done) {
+          completedCount += 1;
+        }
+        return {
+          id: def.id,
+          type: def.type,
+          label: def.label,
+          current,
+          target,
+          done,
+        };
+      });
+
+      return {
+        items,
+        completedCount,
+        totalCount: items.length,
+        allComplete: items.length > 0 && completedCount === items.length,
+      };
+    }
+
+    _checkLevelCompletion() {
+      if (this.state !== GAME_STATES.PLAYING) return;
+      const level = getLevelByIndex(this.levelIndex);
+      const summary = this._getObjectiveStates(level);
+      if (!summary.allComplete) return;
+
+      this.clearedLevels.add(this.levelIndex);
+      const nextIdx = this.levelIndex + 1;
+      let unlockedNow = null;
+      if (nextIdx < getLevelCount() && this.maxUnlockedIndex < nextIdx) {
+        this.maxUnlockedIndex = nextIdx;
+        unlockedNow = nextIdx;
+      }
+      this.justUnlockedLevelIndex = unlockedNow;
+      saveStoredProgress(this.clearedLevels, this.maxUnlockedIndex);
+      this.audio?.playRecover();
+      this.setState(GAME_STATES.LEVEL_COMPLETE);
     }
 
     _updatePlayerHealthAndRecovery(level, gyroSnap, dt) {
@@ -1172,6 +1326,7 @@
         wind: this.wind.getSnapshot(),
         jolt: this.jolts.getSnapshot(),
         nodes: this.nodes,
+        objectives: this._getObjectiveStates(level),
         particles: this.particles,
         shockwaves: this.shockwaves,
         player: this.player,
@@ -1189,6 +1344,9 @@
         attunedCount,
         totalNodes: this.nodes.length,
         clearedLevels: new Set(this.clearedLevels),
+        maxUnlockedIndex: this.maxUnlockedIndex,
+        justUnlockedLevelIndex: this.justUnlockedLevelIndex,
+        objectives: this._getObjectiveStates(level),
         settings: { ...this.settings },
         gyro: this.gyroscope.getStateSnapshot(),
         platformBalance: { ...this.platformBalance },

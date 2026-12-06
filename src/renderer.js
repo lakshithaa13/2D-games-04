@@ -148,6 +148,66 @@
         this._drawGyroHudDial(ctx, vw, vh, scene.gyro);
       }
 
+      if (!isMenuBackdrop && scene.objectives) {
+        this._drawObjectivePanel(ctx, scene.level, scene.objectives);
+      }
+
+      ctx.restore();
+    }
+
+    _drawObjectivePanel(ctx, level, objectives) {
+      const items = objectives?.items || [];
+      if (!items.length) return;
+
+      const x = 52;
+      const y = 52;
+      const rowH = 19;
+      const boxW = 316;
+      const boxH = 34 + items.length * rowH;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      ctx.fillStyle = 'rgba(10, 13, 19, 0.84)';
+      ctx.fillRect(0, 0, boxW, boxH);
+      ctx.strokeStyle = objectives.allComplete ? THEME.aetherCyan : THEME.brassMid;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, 0, boxW, boxH);
+
+      // Header
+      ctx.fillStyle = THEME.brassHighlight;
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const title = `LEVEL ${level.id}: ${level.name.toUpperCase()}`;
+      ctx.fillText(title, 10, 14);
+
+      ctx.fillStyle = objectives.allComplete ? THEME.aetherCyan : THEME.amberGlow;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${objectives.completedCount}/${objectives.totalCount}`, boxW - 10, 14);
+
+      ctx.strokeStyle = 'rgba(219, 176, 92, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(8, 25);
+      ctx.lineTo(boxW - 8, 25);
+      ctx.stroke();
+
+      // Objective checklist items
+      ctx.font = '11px Consolas, monospace';
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const ry = 37 + i * rowH;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.ivory;
+        const mark = item.done ? '[✓]' : '[ ]';
+        ctx.fillText(`${mark} ${item.label}`, 10, ry);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = item.done ? THEME.aetherCyan : THEME.brassBright;
+        ctx.fillText(`${item.current}/${item.target}`, boxW - 10, ry);
+      }
+
       ctx.restore();
     }
 
@@ -1486,6 +1546,31 @@
 
     _drawPlatforms(ctx, platforms, accentColor, time = 0) {
       for (const plat of platforms) {
+        if (plat.moveRange > 0) {
+          const baseCx = plat.baseX + plat.w * 0.5;
+          const baseCy = plat.baseY + plat.h * 0.5;
+          const x1 = plat.moveAxis === 'x' ? baseCx - plat.moveRange : baseCx;
+          const x2 = plat.moveAxis === 'x' ? baseCx + plat.moveRange : baseCx;
+          const y1 = plat.moveAxis === 'y' ? baseCy - plat.moveRange : baseCy;
+          const y2 = plat.moveAxis === 'y' ? baseCy + plat.moveRange : baseCy;
+
+          ctx.save();
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = 'rgba(219, 176, 92, 0.34)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = THEME.brassMid;
+          ctx.beginPath();
+          ctx.arc(x1, y1, 4.5, 0, Math.PI * 2);
+          ctx.arc(x2, y2, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         const palette = METAL_PALETTES[plat.metal] || METAL_PALETTES.brass;
         const cx = plat.x + plat.w * 0.5;
         const cy = plat.y + plat.h * 0.5;

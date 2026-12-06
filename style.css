@@ -608,6 +608,22 @@ kbd {
   color: var(--aether-cyan);
 }
 
+.level-card.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+  border-color: #2c313d;
+}
+
+.level-card.is-locked:hover {
+  transform: none;
+  border-color: #2c313d;
+  box-shadow: none;
+}
+
+.level-card.is-locked .level-card__num {
+  color: #7c8496;
+}
+
 .level-card__num {
   font-family: var(--font-mono);
   font-size: 0.72rem;

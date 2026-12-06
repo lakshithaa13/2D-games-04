@@ -29,6 +29,7 @@
     const dom = {
       hudLevel: document.getElementById('hud-level'),
       hudNodes: document.getElementById('hud-nodes'),
+      hudObjectives: document.getElementById('hud-objectives'),
       hudStability: document.getElementById('hud-stability'),
       hudRings: document.getElementById('hud-rings'),
       hudTilt: document.getElementById('hud-tilt'),
@@ -74,24 +75,35 @@
         card.className = 'level-card';
         card.setAttribute('role', 'listitem');
 
+        const unlocked = idx <= (snapshot.maxUnlockedIndex ?? 0);
+        const cleared = snapshot.clearedLevels.has(idx);
+
         if (idx === snapshot.levelIndex) {
           card.classList.add('is-active');
         }
-        if (snapshot.clearedLevels.has(idx)) {
+        if (cleared) {
           card.classList.add('is-cleared');
         }
+        if (!unlocked) {
+          card.classList.add('is-locked');
+          card.disabled = true;
+        }
 
-        const statusText = snapshot.clearedLevels.has(idx)
+        const prevRoman = idx > 0 ? LEVELS[idx - 1].roman : 'I';
+        const statusText = !unlocked
+          ? `Locked (Clear ${prevRoman})`
+          : cleared
           ? 'Attuned'
           : `${lvl.nodes.length} Nodes`;
 
         card.innerHTML = `
-          <span class="level-card__num">CHAMBER ${lvl.roman}</span>
+          <span class="level-card__num">CHAMBER ${lvl.roman}${!unlocked ? ' • LOCKED' : ''}</span>
           <span class="level-card__name">${lvl.name}</span>
           <span class="level-card__status">${statusText}</span>
         `;
 
         card.addEventListener('click', () => {
+          if (!unlocked) return;
           audio.playClick();
           engine.loadLevel(idx, true);
         });
@@ -147,8 +159,14 @@
             : `Chamber ${snapshot.level.roman} Attuned`;
         }
         if (dom.completeDesc) {
+          const unlockedLvl =
+            typeof snapshot.justUnlockedLevelIndex === 'number'
+              ? LEVELS[snapshot.justUnlockedLevelIndex]
+              : null;
           dom.completeDesc.textContent = isFinal
             ? 'All five GYROFORGE chambers resonate in harmony.'
+            : unlockedLvl
+            ? `${snapshot.level.name} synchronized! Chamber ${unlockedLvl.roman} (${unlockedLvl.name}) is now unlocked.`
             : `${snapshot.level.name} synchronized. Proceed to the next chamber.`;
         }
         if (dom.btnNextLevel) {
@@ -170,6 +188,12 @@
       }
       if (dom.hudNodes) {
         dom.hudNodes.textContent = `${snapshot.attunedCount} / ${snapshot.totalNodes}`;
+      }
+      if (dom.hudObjectives && snapshot.objectives) {
+        const obj = snapshot.objectives;
+        dom.hudObjectives.textContent = `${obj.completedCount} / ${obj.totalCount}`;
+        dom.hudObjectives.classList.remove('is-aligned', 'is-partial');
+        dom.hudObjectives.classList.add(obj.allComplete ? 'is-aligned' : 'is-partial');
       }
       if (dom.hudStability && snapshot.gyro) {
         const pct = snapshot.gyro.stabilityPercent;

@@ -15,14 +15,35 @@
     Object.freeze({
       id: 1,
       roman: 'I',
-      name: 'Ignition Foundry',
-      subtitle: 'Scale the foundry catwalks and attune three primary relays.',
+      name: 'The Awakening',
+      subtitle: 'Master gimbal ring controls, balance the catwalks, and attune three Aether Nodes.',
+      objectiveHint: 'Rotate rings with Q/E & Z/C to align the core, then collect 3 Nodes.',
+      objectives: Object.freeze([
+        Object.freeze({
+          id: 'align_gyro',
+          type: 'alignGyro',
+          label: 'Calibrate Gimbal Rings (Q/E & Z/C)',
+          target: 1,
+        }),
+        Object.freeze({
+          id: 'balance_platforms',
+          type: 'balancePlatforms',
+          label: 'Stabilize Balancing Platforms',
+          target: 1,
+        }),
+        Object.freeze({
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: 3,
+        }),
+      ]),
       worldWidth: WORLD_W,
       worldHeight: WORLD_H,
       accentColor: '#ff9b36',
       glowColor: 'rgba(255, 155, 54, 0.17)',
-      windMaxStrength: 0.55,
-      joltConfig: { baseInterval: 11.5, minInterval: 5.5, baseIntensity: 0.45 },
+      windMaxStrength: 0.28,
+      joltConfig: { baseInterval: 16.0, minInterval: 9.0, baseIntensity: 0.25 },
       gyroTarget: { outerDeg: 0, innerDeg: 90 },
       spawn: { x: 180, y: 825 },
       gears: [
@@ -37,23 +58,22 @@
       ],
       platforms: [
         { x: 700, y: 650, w: 220, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 1000, y: 540, w: 220, h: 36, metal: 'copper', gyroLinked: true, unstable: true },
+        { x: 1000, y: 540, w: 220, h: 36, metal: 'copper', gyroLinked: true },
         { x: 1260, y: 425, w: 220, h: 36, metal: 'brass' },
-        { x: 380, y: 525, w: 220, h: 36, metal: 'iron' },
+        { x: 380, y: 525, w: 220, h: 36, metal: 'iron', gyroLinked: true },
       ],
       pillars: [
         { x: 1120, y: 740, w: 46, h: 113 },
       ],
       conveyors: [
-        { x: 340, y: 760, w: 300, h: 36, dirX: 1, dirY: 0, speed: 165, gyroLinked: true },
-        { x: 1020, y: 650, w: 230, h: 36, dirX: -1, dirY: 0, speed: 160, moveAxis: 'x', moveRange: 75, moveFreq: 0.9, phase: 0, autoReverse: true, reversePeriod: 6.0 },
+        { x: 340, y: 760, w: 300, h: 36, dirX: 1, dirY: 0, speed: 145, gyroLinked: true },
+        { x: 1020, y: 650, w: 230, h: 36, dirX: -1, dirY: 0, speed: 140 },
       ],
       movingGears: [
-        { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.8, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.1, phase: 0, overdrivePeriod: 7.2 },
+        { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.4, metal: 'copper', moveAxis: 'x', moveRange: 130, moveFreq: 0.95, phase: 0 },
       ],
       hazards: [
-        { type: 'steam_jet', x: 1185, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 6.2, warnDuration: 1.2, activeDuration: 1.4, phase: 0.5 },
-        { type: 'piston', x: 520, y: 310, w: 56, h: 52, dirX: 0, dirY: 1, travel: 115, period: 6.4, warnDuration: 1.2, strikeDuration: 0.26, holdDuration: 0.5, retractDuration: 1.2, phase: 1.2 },
+        { type: 'steam_jet', x: 1185, y: 693, w: 46, h: 160, dirX: 0, dirY: -1, period: 7.0, warnDuration: 1.35, activeDuration: 1.25, phase: 0.5 },
       ],
       furnaces: [
         { x: 180, y: 80, w: 180, h: 32 },
@@ -73,14 +93,29 @@
     Object.freeze({
       id: 2,
       roman: 'II',
-      name: 'Brass Pendulum',
-      subtitle: 'Traverse dual conveyor runs and bronze bulkheads.',
+      name: 'Reversal Chamber',
+      subtitle: 'Reverse gyro-linked conveyors, ride moving lifts through moderate wind, and attune 4 Nodes.',
+      objectiveHint: 'Press Q/E/Z/C 3 times to reverse conveyors and reach all 4 Aether Nodes.',
+      objectives: Object.freeze([
+        Object.freeze({
+          id: 'reverse_conveyors',
+          type: 'triggerReversal',
+          label: 'Trigger Conveyor Reversal (3x Gyro)',
+          target: 1,
+        }),
+        Object.freeze({
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: 4,
+        }),
+      ]),
       worldWidth: WORLD_W,
       worldHeight: WORLD_H,
       accentColor: '#dbb05c',
       glowColor: 'rgba(219, 176, 92, 0.17)',
-      windMaxStrength: 0.68,
-      joltConfig: { baseInterval: 10.2, minInterval: 5.0, baseIntensity: 0.55 },
+      windMaxStrength: 0.58,
+      joltConfig: { baseInterval: 10.5, minInterval: 5.5, baseIntensity: 0.5 },
       gyroTarget: { outerDeg: 45, innerDeg: 315 },
       spawn: { x: 200, y: 825 },
       gears: [
@@ -94,27 +129,27 @@
       ],
       platforms: [
         { x: 140, y: 650, w: 190, h: 36, metal: 'brass' },
-        { x: 390, y: 535, w: 200, h: 36, metal: 'iron', gyroLinked: true, unstable: true },
+        { x: 400, y: 535, w: 200, h: 36, metal: 'iron', gyroLinked: true, moveAxis: 'x', moveRange: 70, moveFreq: 0.95, phase: 0 },
         { x: 680, y: 420, w: 240, h: 36, metal: 'brass', gyroLinked: true },
-        { x: 1260, y: 650, w: 210, h: 36, metal: 'copper' },
-        { x: 1020, y: 750, w: 200, h: 36, metal: 'brass' },
+        { x: 1280, y: 635, w: 190, h: 36, metal: 'copper', moveAxis: 'y', moveRange: 65, moveFreq: 1.05, phase: 0.6 },
+        { x: 1020, y: 745, w: 200, h: 36, metal: 'brass' },
       ],
       pillars: [
         { x: 640, y: 710, w: 46, h: 143 },
         { x: 920, y: 710, w: 46, h: 143 },
       ],
       conveyors: [
-        { x: 320, y: 770, w: 260, h: 34, dirX: 1, dirY: 0, speed: 180, autoReverse: true, reversePeriod: 5.8 },
-        { x: 1010, y: 530, w: 260, h: 36, dirX: -1, dirY: 0, speed: 185, gyroLinked: true, stabilityReverse: true },
-        { x: 150, y: 420, w: 200, h: 36, dirX: 1, dirY: 0, speed: 155, moveAxis: 'y', moveRange: 55, moveFreq: 1.1, phase: 0 },
+        { x: 300, y: 770, w: 270, h: 34, dirX: -1, dirY: 0, speed: 175, gyroLinked: true },
+        { x: 1010, y: 525, w: 255, h: 36, dirX: 1, dirY: 0, speed: 180, gyroLinked: true, stabilityReverse: true },
+        { x: 150, y: 420, w: 200, h: 36, dirX: 1, dirY: 0, speed: 150, moveAxis: 'y', moveRange: 50, moveFreq: 1.05, phase: 0 },
       ],
       movingGears: [
         { x: 520, y: 690, radius: 44, teeth: 10, speed: -2.0, metal: 'brass', moveAxis: 'y', moveRange: 75, moveFreq: 1.3, phase: 0, overdrivePeriod: 6.2 },
-        { x: 1350, y: 510, radius: 42, teeth: 10, speed: 1.9, metal: 'copper', moveAxis: 'y', moveRange: 70, moveFreq: 1.4, phase: 1.5, hazardous: true, overdrivePeriod: 5.8 },
+        { x: 1380, y: 410, radius: 42, teeth: 10, speed: 1.9, metal: 'copper', moveAxis: 'y', moveRange: 65, moveFreq: 1.4, phase: 1.5, hazardous: true, overdrivePeriod: 6.0 },
       ],
       hazards: [
         { type: 'saw_pendulum', pivotX: 800, pivotY: 456, length: 145, radius: 30, maxAngle: 0.72, freq: 1.25, phase: 0.2 },
-        { type: 'piston', x: 1080, y: 260, w: 56, h: 52, dirX: 0, dirY: 1, travel: 120, period: 5.6, warnDuration: 1.1, strikeDuration: 0.24, holdDuration: 0.48, retractDuration: 1.15, phase: 0.8 },
+        { type: 'piston', x: 1080, y: 255, w: 56, h: 52, dirX: 0, dirY: 1, travel: 120, period: 5.6, warnDuration: 1.1, strikeDuration: 0.24, holdDuration: 0.48, retractDuration: 1.15, phase: 0.8 },
         { type: 'steam_jet', x: 440, y: 693, w: 44, h: 160, dirX: 0, dirY: -1, period: 5.5, warnDuration: 1.1, activeDuration: 1.4, phase: 2.0 },
       ],
       furnaces: [
@@ -123,8 +158,8 @@
       nodes: [
         { x: 220, y: 605, radius: 22 },
         { x: 800, y: 375, radius: 22 },
-        { x: 1140, y: 485, radius: 22 },
-        { x: 1120, y: 705, radius: 22 },
+        { x: 1140, y: 480, radius: 22 },
+        { x: 1120, y: 700, radius: 22 },
       ],
       vents: [
         { x: 460, y: 850, angle: -Math.PI / 2 },
@@ -137,6 +172,15 @@
       roman: 'III',
       name: 'Aether Conduit',
       subtitle: 'Ascend twin turbine wings and bridge the upper aether span.',
+      objectiveHint: 'Master twin turbine wings and attune all 4 Aether Nodes.',
+      objectives: Object.freeze([
+        Object.freeze({
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: 4,
+        }),
+      ]),
       worldWidth: WORLD_W,
       worldHeight: WORLD_H,
       accentColor: '#4de8e0',
@@ -204,6 +248,15 @@
       roman: 'IV',
       name: 'Clockwork Crucible',
       subtitle: 'Climb the staggered furnace tiers across the molten core.',
+      objectiveHint: 'Climb the staggered furnace tiers and attune all 5 Aether Nodes.',
+      objectives: Object.freeze([
+        Object.freeze({
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: 5,
+        }),
+      ]),
       worldWidth: WORLD_W,
       worldHeight: WORLD_H,
       accentColor: '#e87846',
@@ -270,6 +323,15 @@
       roman: 'V',
       name: 'The Gyrocore',
       subtitle: 'Scale the master flywheel and crown the central dynamo.',
+      objectiveHint: 'Conquer the central dynamo gauntlet and attune all 5 Aether Nodes.',
+      objectives: Object.freeze([
+        Object.freeze({
+          id: 'attune_nodes',
+          type: 'attuneNodes',
+          label: 'Attune Aether Nodes',
+          target: 5,
+        }),
+      ]),
       worldWidth: WORLD_W,
       worldHeight: WORLD_H,
       accentColor: '#7cf5ea',
