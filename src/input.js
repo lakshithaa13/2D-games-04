@@ -100,6 +100,41 @@
     }
 
     /**
+     * Returns horizontal axis (-1, 0, +1) from A/D and Left/Right Arrow keys.
+     * @returns {number}
+     */
+    getHorizontalAxis() {
+      let x = 0;
+      if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) x -= 1;
+      if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) x += 1;
+      return x;
+    }
+
+    /**
+     * Returns true on the exact frame W, ArrowUp, or Space is pressed.
+     * @returns {boolean}
+     */
+    wasJumpJustPressed() {
+      return (
+        this.keysJustPressed.has('KeyW') ||
+        this.keysJustPressed.has('ArrowUp') ||
+        this.keysJustPressed.has('Space')
+      );
+    }
+
+    /**
+     * Returns true while W, ArrowUp, or Space is held down.
+     * @returns {boolean}
+     */
+    isJumpHeld() {
+      return (
+        this.keysDown.has('KeyW') ||
+        this.keysDown.has('ArrowUp') ||
+        this.keysDown.has('Space')
+      );
+    }
+
+    /**
      * Returns normalized 2D movement vector from WASD / Arrow keys.
      * @returns {{ x: number, y: number }}
      */

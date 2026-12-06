@@ -44,13 +44,19 @@
     totalLevels: 5,
 
     player: Object.freeze({
-      radius: 20,
-      acceleration: 1280,
-      maxSpeed: 460,
-      damping: 4.2,
-      pulseSpeed: 540,
-      pulseCooldown: 0.75,
-      trailInterval: 0.025,
+      width: 34,
+      height: 56,
+      moveSpeed: 345,
+      groundAccel: 2650,
+      groundDecel: 2400,
+      airAccel: 1850,
+      gravity: 1420,
+      maxFallSpeed: 880,
+      jumpVelocity: -670,
+      jumpCutMultiplier: 0.5,
+      coyoteTime: 0.11,
+      jumpBufferTime: 0.12,
+      stepInterval: 0.22,
     }),
 
     particles: Object.freeze({

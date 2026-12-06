@@ -101,6 +101,29 @@
         // Ignore audio errors on restricted devices
       }
     }
+
+    playJump() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.11);
+
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      } catch {
+        // Ignore audio errors on restricted devices
+      }
+    }
   }
 
   GYROFORGE.SoundManager = SoundManager;

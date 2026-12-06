@@ -72,7 +72,7 @@
 
       this.steamTimer = 0;
       this.emberTimer = 0;
-      this.trailTimer = 0;
+      this.stepTimer = 0;
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -91,9 +91,17 @@
         y: 0,
         vx: 0,
         vy: 0,
-        radius: GAME_CONFIG.player.radius,
-        spinAngle: 0,
-        pulseCooldown: 0,
+        width: GAME_CONFIG.player.width,
+        height: GAME_CONFIG.player.height,
+        facing: 1,
+        onGround: false,
+        coyoteTimer: 0,
+        jumpBufferTimer: 0,
+        animState: 'idle',
+        walkPhase: 0,
+        scaleX: 1,
+        scaleY: 1,
+        groundConveyorSpeed: 0,
       };
 
       this._loop = this._loop.bind(this);
@@ -135,14 +143,21 @@
       this.shockwaves = [];
       this.steamTimer = 0;
       this.emberTimer = 0;
-      this.trailTimer = 0;
+      this.stepTimer = 0;
 
       this.player.x = level.spawn.x;
       this.player.y = level.spawn.y;
       this.player.vx = 0;
       this.player.vy = 0;
-      this.player.spinAngle = 0;
-      this.player.pulseCooldown = 0;
+      this.player.facing = 1;
+      this.player.onGround = false;
+      this.player.coyoteTimer = 0;
+      this.player.jumpBufferTimer = 0;
+      this.player.animState = 'idle';
+      this.player.walkPhase = 0;
+      this.player.scaleX = 1;
+      this.player.scaleY = 1;
+      this.player.groundConveyorSpeed = 0;
 
       this.camera.setWorldSize(
         level.worldWidth || GAME_CONFIG.worldWidth,
@@ -286,7 +301,7 @@
       this._updateShockwaves(dt);
 
       if (this.state !== GAME_STATES.PLAYING) {
-        this.player.spinAngle += 1.4 * dt;
+        this.player.animState = 'idle';
         this.camera.update(this.player.x, this.player.y, dt);
         return;
       }
@@ -299,187 +314,228 @@
     _updatePlayer(level, dt) {
       const cfg = GAME_CONFIG.player;
       const player = this.player;
+      const halfW = player.width * 0.5;
+      const halfH = player.height * 0.5;
+      const wasOnGround = player.onGround;
 
-      if (player.pulseCooldown > 0) {
-        player.pulseCooldown = Math.max(0, player.pulseCooldown - dt);
-      }
-
-      const move = this.input.getMovementVector();
-      let ax = move.x * cfg.acceleration;
-      let ay = move.y * cfg.acceleration;
-
+      // Horizontal input (A/D, ArrowLeft/ArrowRight, or optional Pointer Thrust)
+      let moveX = this.input.getHorizontalAxis();
+      let pointerJump = false;
       const pointer = this.input.getPointerState();
-      if (
-        this.settings.pointerControl &&
-        pointer.active &&
-        move.x === 0 &&
-        move.y === 0
-      ) {
+
+      if (this.settings.pointerControl && pointer.active && moveX === 0) {
         const worldPointerX = pointer.x + this.camera.x;
         const worldPointerY = pointer.y + this.camera.y;
         const dx = worldPointerX - player.x;
         const dy = worldPointerY - player.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 12) {
-          ax = (dx / dist) * cfg.acceleration;
-          ay = (dy / dist) * cfg.acceleration;
+        if (Math.abs(dx) > 22) {
+          moveX = Math.sign(dx);
+        }
+        if (pointer.justPressed && dy < -50) {
+          pointerJump = true;
         }
       }
 
-      if (this.input.wasKeyJustPressed('Space') && player.pulseCooldown <= 0) {
-        player.pulseCooldown = cfg.pulseCooldown;
-        const speed = Math.hypot(player.vx, player.vy);
-        if (move.x !== 0 || move.y !== 0) {
-          player.vx += move.x * cfg.pulseSpeed;
-          player.vy += move.y * cfg.pulseSpeed;
-        } else if (speed > 10) {
-          player.vx += (player.vx / speed) * cfg.pulseSpeed;
-          player.vy += (player.vy / speed) * cfg.pulseSpeed;
-        }
-        this.shockwaves.push({
-          x: player.x,
-          y: player.y,
-          startRadius: player.radius,
-          endRadius: 96,
-          age: 0,
-          duration: 0.36,
-          color: THEME.aetherCyan,
-        });
-        this._spawnBurst(player.x, player.y, THEME.aetherCyan, 12);
-        this.camera.addShake(4.5, 0.16);
-        this.audio?.playPulse();
+      if (moveX !== 0) {
+        player.facing = moveX > 0 ? 1 : -1;
       }
 
-      // Conveyor belt traction impulse
-      const conveyors = level.conveyors || [];
-      for (const conv of conveyors) {
-        if (
-          player.x >= conv.x &&
-          player.x <= conv.x + conv.w &&
-          player.y >= conv.y &&
-          player.y <= conv.y + conv.h
-        ) {
-          player.vx += conv.dirX * conv.speed * 3.2 * dt;
-          player.vy += conv.dirY * conv.speed * 3.2 * dt;
-        }
+      // Coyote time & jump buffering
+      if (player.onGround) {
+        player.coyoteTimer = cfg.coyoteTime;
+      } else {
+        player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
       }
 
-      player.vx += ax * dt;
-      player.vy += ay * dt;
-
-      const dampFactor = Math.exp(-cfg.damping * dt);
-      if (ax === 0) player.vx *= dampFactor;
-      if (ay === 0) player.vy *= dampFactor;
-
-      const speed = Math.hypot(player.vx, player.vy);
-      if (speed > cfg.maxSpeed) {
-        const scale = cfg.maxSpeed / speed;
-        player.vx *= scale;
-        player.vy *= scale;
+      if (this.input.wasJumpJustPressed() || pointerJump) {
+        player.jumpBufferTimer = cfg.jumpBufferTime;
+      } else {
+        player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
       }
 
-      player.x += player.vx * dt;
-      player.y += player.vy * dt;
-      player.spinAngle += (1.8 + speed * 0.015) * dt;
+      // Horizontal acceleration / crisp ground braking
+      const targetVx = moveX * cfg.moveSpeed;
+      const accel = player.onGround
+        ? moveX !== 0
+          ? cfg.groundAccel
+          : cfg.groundDecel
+        : moveX !== 0
+        ? cfg.airAccel
+        : cfg.airAccel * 0.35;
+
+      if (player.vx < targetVx) {
+        player.vx = Math.min(targetVx, player.vx + accel * dt);
+      } else if (player.vx > targetVx) {
+        player.vx = Math.max(targetVx, player.vx - accel * dt);
+      }
+
+      // Execute Jump (W / ArrowUp / Space)
+      if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
+        player.vy = cfg.jumpVelocity;
+        player.onGround = false;
+        player.coyoteTimer = 0;
+        player.jumpBufferTimer = 0;
+        player.scaleX = 0.82;
+        player.scaleY = 1.2;
+        this._spawnFootDust(player.x, player.y + halfH, 7, THEME.aetherCyan);
+        this.audio?.playJump();
+      }
+
+      // Variable jump height when key released early
+      if (!this.input.isJumpHeld() && player.vy < -160) {
+        player.vy += cfg.gravity * (1 / cfg.jumpCutMultiplier - 1) * dt;
+      }
+
+      // Gravity
+      player.vy = Math.min(cfg.maxFallSpeed, player.vy + cfg.gravity * dt);
+
+      const solids = [
+        ...(level.platforms || []),
+        ...(level.pillars || []),
+        ...(level.conveyors || []),
+      ];
 
       const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
       const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
-      const minX = GAME_CONFIG.arenaPadding + player.radius + 7;
-      const maxX = worldW - GAME_CONFIG.arenaPadding - player.radius - 7;
-      const minY = GAME_CONFIG.arenaPadding + player.radius + 7;
-      const maxY = worldH - GAME_CONFIG.arenaPadding - player.radius - 7;
+      const minX = GAME_CONFIG.arenaPadding + 7;
+      const maxX = worldW - GAME_CONFIG.arenaPadding - 7;
+      const minY = GAME_CONFIG.arenaPadding + 7;
+      const floorY = worldH - GAME_CONFIG.arenaPadding - 7;
 
-      if (player.x < minX) {
-        player.x = minX;
-        player.vx = Math.abs(player.vx) * 0.35;
-      } else if (player.x > maxX) {
-        player.x = maxX;
-        player.vx = -Math.abs(player.vx) * 0.35;
+      // 1. Move X (including standing conveyor carry) & resolve horizontal collisions
+      const totalVx = player.vx + (player.onGround ? player.groundConveyorSpeed : 0);
+      player.x += totalVx * dt;
+
+      if (player.x - halfW < minX) {
+        player.x = minX + halfW;
+        player.vx = 0;
+      } else if (player.x + halfW > maxX) {
+        player.x = maxX - halfW;
+        player.vx = 0;
       }
 
-      if (player.y < minY) {
-        player.y = minY;
-        player.vy = Math.abs(player.vy) * 0.35;
-      } else if (player.y > maxY) {
-        player.y = maxY;
-        player.vy = -Math.abs(player.vy) * 0.35;
-      }
-
-      const solids = [...(level.pillars || []), ...(level.platforms || [])];
       for (const rect of solids) {
-        this._resolveCircleRectCollision(player, rect);
+        if (this._aabbOverlaps(player.x, player.y, halfW, halfH, rect)) {
+          if (totalVx > 0) {
+            player.x = rect.x - halfW;
+          } else if (totalVx < 0) {
+            player.x = rect.x + rect.w + halfW;
+          }
+          player.vx = 0;
+        }
       }
 
-      if (speed > 45) {
-        this.trailTimer += dt;
-        if (this.trailTimer >= cfg.trailInterval) {
-          this.trailTimer = 0;
-          this._spawnParticle({
-            x: player.x - (player.vx / speed) * player.radius * 0.65,
-            y: player.y - (player.vy / speed) * player.radius * 0.65,
-            vx: (Math.random() - 0.5) * 30,
-            vy: (Math.random() - 0.5) * 30,
-            size: 3 + Math.random() * 2.5,
-            maxLife: 0.35 + Math.random() * 0.2,
-            color: Math.random() > 0.4 ? THEME.aetherCyan : THEME.amberGlow,
-            alpha: 0.75,
-            glow: true,
-            grow: false,
-          });
+      // 2. Move Y & resolve vertical collisions (platforms, pillars, conveyors, floor)
+      const prevVy = player.vy;
+      player.y += player.vy * dt;
+      player.onGround = false;
+      player.groundConveyorSpeed = 0;
+
+      if (player.y - halfH < minY) {
+        player.y = minY + halfH;
+        if (player.vy < 0) player.vy = 0;
+      }
+
+      if (player.y + halfH >= floorY) {
+        player.y = floorY - halfH;
+        player.vy = 0;
+        player.onGround = true;
+      }
+
+      for (const rect of solids) {
+        if (this._aabbOverlaps(player.x, player.y, halfW, halfH, rect)) {
+          if (player.vy >= 0) {
+            player.y = rect.y - halfH;
+            player.vy = 0;
+            player.onGround = true;
+            if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
+              player.groundConveyorSpeed = rect.dirX * rect.speed;
+            }
+          } else {
+            player.y = rect.y + rect.h + halfH;
+            player.vy = 0;
+          }
         }
+      }
+
+      // Smooth landing squash & foot dust
+      if (!wasOnGround && player.onGround && prevVy > 150) {
+        const impact = Math.min(0.26, prevVy / 2400);
+        player.scaleX = 1 + impact;
+        player.scaleY = 1 - impact;
+        this._spawnFootDust(player.x, player.y + halfH, 8, 'rgba(219, 176, 92, 0.85)');
+      }
+
+      // Spring squash/stretch smoothly back to (1, 1)
+      const spring = 1 - Math.exp(-14 * dt);
+      player.scaleX += (1 - player.scaleX) * spring;
+      player.scaleY += (1 - player.scaleY) * spring;
+
+      // Update animation state & walk cycle
+      if (!player.onGround) {
+        player.animState = player.vy < 0 ? 'jump' : 'fall';
+      } else if (Math.abs(player.vx) > 20) {
+        player.animState = 'walk';
+        player.walkPhase += (Math.abs(player.vx) / 36) * dt * 2.1;
+        this.stepTimer += dt;
+        if (this.stepTimer >= cfg.stepInterval) {
+          this.stepTimer = 0;
+          this._spawnFootDust(player.x - player.facing * 6, player.y + halfH, 2, 'rgba(205, 195, 175, 0.6)');
+        }
+      } else {
+        player.animState = 'idle';
+        player.walkPhase = 0;
+        this.stepTimer = 0;
       }
     }
 
-    _resolveCircleRectCollision(circle, rect) {
-      const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
-      const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+    _aabbOverlaps(cx, cy, halfW, halfH, rect) {
+      return (
+        cx + halfW > rect.x &&
+        cx - halfW < rect.x + rect.w &&
+        cy + halfH > rect.y &&
+        cy - halfH < rect.y + rect.h
+      );
+    }
 
-      const dx = circle.x - closestX;
-      const dy = circle.y - closestY;
-      const distSq = dx * dx + dy * dy;
-
-      if (distSq >= circle.radius * circle.radius) return;
-
-      const dist = Math.sqrt(distSq);
-      let nx = 0;
-      let ny = 0;
-
-      if (dist > 0.0001) {
-        nx = dx / dist;
-        ny = dy / dist;
-      } else {
-        const leftPen = Math.abs(circle.x - rect.x);
-        const rightPen = Math.abs(rect.x + rect.w - circle.x);
-        const topPen = Math.abs(circle.y - rect.y);
-        const bottomPen = Math.abs(rect.y + rect.h - circle.y);
-        const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
-        if (minPen === leftPen) nx = -1;
-        else if (minPen === rightPen) nx = 1;
-        else if (minPen === topPen) ny = -1;
-        else ny = 1;
-      }
-
-      const overlap = circle.radius - dist;
-      circle.x += nx * overlap;
-      circle.y += ny * overlap;
-
-      const dot = circle.vx * nx + circle.vy * ny;
-      if (dot < 0) {
-        circle.vx -= 1.25 * dot * nx;
-        circle.vy -= 1.25 * dot * ny;
+    _spawnFootDust(x, y, count, color) {
+      if (this.settings.steamFx === 'off') return;
+      const n = this.settings.steamFx === 'reduced' ? Math.ceil(count * 0.5) : count;
+      for (let i = 0; i < n; i += 1) {
+        this._spawnParticle({
+          x: x + (Math.random() - 0.5) * 18,
+          y: y - 2,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -(18 + Math.random() * 48),
+          size: 3 + Math.random() * 3,
+          maxLife: 0.32 + Math.random() * 0.22,
+          color,
+          alpha: 0.65,
+          glow: false,
+          grow: true,
+        });
       }
     }
 
     _checkNodes() {
       let newlyAttuned = false;
       let attunedCount = 0;
+      const halfW = this.player.width * 0.5;
+      const halfH = this.player.height * 0.5;
 
       for (const node of this.nodes) {
         if (!node.attuned) {
-          const dx = this.player.x - node.x;
-          const dy = this.player.y - node.y;
-          const hitDist = this.player.radius + node.radius;
-          if (dx * dx + dy * dy <= hitDist * hitDist) {
+          const closestX = Math.max(
+            this.player.x - halfW,
+            Math.min(node.x, this.player.x + halfW)
+          );
+          const closestY = Math.max(
+            this.player.y - halfH,
+            Math.min(node.y, this.player.y + halfH)
+          );
+          const dx = node.x - closestX;
+          const dy = node.y - closestY;
+          if (dx * dx + dy * dy <= node.radius * node.radius) {
             node.attuned = true;
             newlyAttuned = true;
             this.shockwaves.push({

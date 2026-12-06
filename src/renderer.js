@@ -952,91 +952,292 @@
     }
 
     _drawPlayer(ctx, player, time) {
-      const { x, y, radius, vx, vy, spinAngle, pulseCooldown } = player;
-      const speed = Math.hypot(vx, vy);
+      const {
+        x,
+        y,
+        width,
+        height,
+        facing,
+        animState,
+        walkPhase,
+        scaleX,
+        scaleY,
+        onGround,
+        vy,
+      } = player;
+      const halfH = height * 0.5;
+      const feetY = y + halfH;
+
+      const idleBob = animState === 'idle' ? Math.sin(time * 3.2) * 1.4 : 0;
+      const walkBob = animState === 'walk' ? Math.abs(Math.sin(walkPhase * 2)) * -2.6 : 0;
+      const stride = animState === 'walk' ? Math.sin(walkPhase) : 0;
+      const airTilt = animState === 'jump' ? -0.09 : animState === 'fall' ? 0.08 : 0;
 
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(x, feetY);
 
-      // Cast floor shadow under gyro-core
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      // Floor contact shadow when near/on ground
+      ctx.save();
+      ctx.globalAlpha = onGround ? 0.52 : 0.24;
+      ctx.fillStyle = '#000000';
       ctx.beginPath();
-      ctx.ellipse(5, 8, radius * 0.95, radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, width * 0.62, 6, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
-      if (speed > 18) {
-        const thrustAngle = Math.atan2(-vy, -vx);
-        const flameLen = Math.min(28, 10 + speed * 0.045);
-        ctx.save();
-        ctx.rotate(thrustAngle);
-        const flameGrad = ctx.createLinearGradient(radius * 0.7, 0, radius * 0.7 + flameLen, 0);
-        flameGrad.addColorStop(0, 'rgba(77, 232, 224, 0.9)');
-        flameGrad.addColorStop(0.5, 'rgba(255, 155, 56, 0.75)');
-        flameGrad.addColorStop(1, 'rgba(255, 155, 56, 0)');
-        ctx.fillStyle = flameGrad;
-        ctx.beginPath();
-        ctx.moveTo(radius * 0.65, -7);
-        ctx.lineTo(radius * 0.7 + flameLen, 0);
-        ctx.lineTo(radius * 0.65, 7);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
+      // Anchor squash/stretch & facing at feet
+      ctx.scale(facing * scaleX, scaleY);
+      ctx.rotate(airTilt + stride * 0.04);
 
-      const aura = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 2.2);
-      aura.addColorStop(0, 'rgba(77, 232, 224, 0.42)');
+      // Subtle engineer lantern/goggle aura
+      const aura = ctx.createRadialGradient(4, -height * 0.62, 4, 4, -height * 0.62, 46);
+      aura.addColorStop(0, 'rgba(77, 232, 224, 0.22)');
       aura.addColorStop(1, 'rgba(77, 232, 224, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, radius * 2.2, 0, Math.PI * 2);
+      ctx.arc(4, -height * 0.62, 46, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.save();
-      ctx.rotate(spinAngle);
-      ctx.strokeStyle = THEME.brassHighlight;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.stroke();
+      const bodyY = -height * 0.52 + idleBob + walkBob;
 
-      ctx.fillStyle = THEME.copperBright;
-      for (let i = 0; i < 4; i += 1) {
-        const a = (i * Math.PI) / 2;
+      // 1. Steam-Aether Backpack (behind torso)
+      ctx.save();
+      ctx.translate(-11, bodyY - 2);
+      ctx.fillStyle = '#3a2417';
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-8, -11, 11, 22);
+      ctx.strokeRect(-8, -11, 11, 22);
+
+      // Glowing cyan aether pressure cylinder
+      ctx.fillStyle = THEME.aetherCyan;
+      if (this.glowScale > 0) {
+        ctx.shadowColor = THEME.aetherCyan;
+        ctx.shadowBlur = 8 * this.glowScale;
+      }
+      ctx.fillRect(-5, -7, 4, 14);
+      ctx.shadowBlur = 0;
+
+      // Brass pressure cap
+      ctx.fillStyle = THEME.brassHighlight;
+      ctx.fillRect(-7, -14, 9, 3);
+
+      // Jump thruster flame from backpack exhaust
+      if (!onGround && vy < -40) {
+        const flameH = 11 + Math.sin(time * 36) * 4;
+        const jetGrad = ctx.createLinearGradient(0, 11, 0, 11 + flameH);
+        jetGrad.addColorStop(0, 'rgba(77, 232, 224, 0.92)');
+        jetGrad.addColorStop(0.55, 'rgba(255, 155, 56, 0.78)');
+        jetGrad.addColorStop(1, 'rgba(255, 155, 56, 0)');
+        ctx.fillStyle = jetGrad;
         ctx.beginPath();
-        ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius, 3.6, 0, Math.PI * 2);
+        ctx.moveTo(-7, 11);
+        ctx.lineTo(-3, 11 + flameH);
+        ctx.lineTo(1, 11);
+        ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
 
+      // 2. Back Leg + Boot
+      const backLegAngle =
+        animState === 'walk'
+          ? -stride * 0.58
+          : animState === 'jump'
+          ? 0.36
+          : animState === 'fall'
+          ? -0.22
+          : -0.06;
+      this._drawEngineerLeg(ctx, -3, -18 + idleBob * 0.4, backLegAngle, false);
+
+      // 3. Flared Trench Coat Tail
       ctx.save();
-      ctx.rotate(-spinAngle * 1.6);
-      ctx.strokeStyle = THEME.aetherCyan;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([7, 5]);
+      ctx.translate(-3, bodyY + 5);
+      const tailFlutter =
+        animState === 'walk'
+          ? -0.18 - Math.abs(stride) * 0.14
+          : !onGround
+          ? -0.28
+          : Math.sin(time * 2.4) * 0.03;
+      ctx.rotate(tailFlutter);
+      ctx.fillStyle = '#1b2029';
+      ctx.strokeStyle = THEME.copperMid;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.66, 0, Math.PI * 2);
+      ctx.moveTo(-8, -4);
+      ctx.lineTo(7, -4);
+      ctx.lineTo(5, 14);
+      ctx.lineTo(-12, 13);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
 
-      if (pulseCooldown <= 0) {
-        const readyAlpha = 0.25 + Math.sin(time * 5) * 0.12;
-        ctx.strokeStyle = `rgba(77, 232, 224, ${readyAlpha})`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      // 4. Front Leg + Boot
+      const frontLegAngle =
+        animState === 'walk'
+          ? stride * 0.58
+          : animState === 'jump'
+          ? -0.34
+          : animState === 'fall'
+          ? 0.24
+          : 0.06;
+      this._drawEngineerLeg(ctx, 3, -18 + idleBob * 0.4, frontLegAngle, true);
 
-      const core = ctx.createRadialGradient(-3, -3, 1, 0, 0, radius * 0.44);
-      core.addColorStop(0, '#ffffff');
-      core.addColorStop(0.5, THEME.aetherCyan);
-      core.addColorStop(1, THEME.aetherDeep);
-      ctx.fillStyle = core;
-      ctx.shadowColor = THEME.aetherCyan;
-      ctx.shadowBlur = 14 * this.glowScale;
+      // 5. Armored Torso & Brass Chestplate
+      ctx.save();
+      ctx.translate(0, bodyY);
+
+      const torsoGrad = ctx.createLinearGradient(-9, -12, 9, 10);
+      torsoGrad.addColorStop(0, '#2c3342');
+      torsoGrad.addColorStop(1, '#181c24');
+      ctx.fillStyle = torsoGrad;
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-9, -11, 18, 22);
+      ctx.strokeRect(-9, -11, 18, 22);
+
+      // Copper leather harness & chest core gauge
+      ctx.fillStyle = THEME.copperMid;
+      ctx.fillRect(-9, 3, 18, 4);
+      ctx.fillStyle = THEME.brassHighlight;
+      ctx.fillRect(-2, 2, 5, 6);
+
+      // Glowing chest pilot light
+      ctx.fillStyle = THEME.aetherCyan;
       ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.44, 0, Math.PI * 2);
+      ctx.arc(3, -4, 2.6, 0, Math.PI * 2);
       ctx.fill();
+
+      // Brass shoulder pauldron
+      ctx.fillStyle = THEME.brassBright;
+      ctx.beginPath();
+      ctx.arc(0, -9, 6.2, Math.PI, 0);
+      ctx.fill();
+      ctx.strokeStyle = '#15181f';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+
+      // 6. Engineer Helmet & Glowing Brass Goggles
+      ctx.save();
+      ctx.translate(1, bodyY - 19 + idleBob * 0.4);
+
+      // Head / face shadow
+      ctx.fillStyle = '#252932';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Copper dome helmet
+      const helmGrad = ctx.createLinearGradient(-10, -10, 10, 4);
+      helmGrad.addColorStop(0, THEME.brassHighlight);
+      helmGrad.addColorStop(0.45, THEME.copperBright);
+      helmGrad.addColorStop(1, THEME.copperDark);
+      ctx.fillStyle = helmGrad;
+      ctx.beginPath();
+      ctx.arc(0, -2, 10.5, Math.PI, 0);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(-11, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#14110e';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Goggle strap & brass frame
+      ctx.fillStyle = THEME.brassDark;
+      ctx.fillRect(-9, -2, 18, 5);
+
+      // Glowing cyan goggle lens
+      ctx.fillStyle = THEME.aetherCyan;
+      if (this.glowScale > 0) {
+        ctx.shadowColor = THEME.aetherCyan;
+        ctx.shadowBlur = 9 * this.glowScale;
+      }
+      ctx.beginPath();
+      ctx.arc(5, 0.5, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = THEME.brassHighlight;
+      ctx.stroke();
+
+      // Specular glint on goggle
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(6.2, -0.7, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 7. Front Articulated Arm + Brass Clockwork Wrench
+      const armAngle =
+        animState === 'walk'
+          ? -stride * 0.52
+          : animState === 'jump'
+          ? -0.95
+          : animState === 'fall'
+          ? -0.45
+          : Math.sin(time * 3.2) * 0.06;
+
+      ctx.save();
+      ctx.translate(1, bodyY - 7);
+      ctx.rotate(armAngle);
+
+      // Sleeve & gauntlet
+      ctx.fillStyle = '#252b36';
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-3, 0, 6, 13);
+      ctx.strokeRect(-3, 0, 6, 13);
+
+      // Copper glove
+      ctx.fillStyle = THEME.copperBright;
+      ctx.beginPath();
+      ctx.arc(0, 14, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brass Clockwork Wrench held forward
+      ctx.save();
+      ctx.translate(1, 14);
+      ctx.rotate(-0.35);
+      ctx.fillStyle = THEME.brassBright;
+      ctx.fillRect(0, -1.8, 16, 3.6);
+      // Wrench jaw head
+      ctx.fillStyle = THEME.brassHighlight;
+      ctx.beginPath();
+      ctx.arc(17, 0, 4.8, 0.55, Math.PI * 2 - 0.55);
+      ctx.lineTo(15, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    _drawEngineerLeg(ctx, hipX, hipY, angle, isFront) {
+      ctx.save();
+      ctx.translate(hipX, hipY);
+      ctx.rotate(angle);
+
+      // Trouser leg
+      ctx.fillStyle = isFront ? '#222834' : '#161a22';
+      ctx.strokeStyle = '#0c0e13';
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(-3.5, 0, 7, 11);
+      ctx.strokeRect(-3.5, 0, 7, 11);
+
+      // Brass knee guard
+      ctx.fillStyle = isFront ? THEME.brassBright : THEME.brassDark;
+      ctx.fillRect(-3.8, 7, 7.6, 3.2);
+
+      // Heavy steel & copper engineer boot
+      ctx.fillStyle = isFront ? THEME.copperMid : THEME.copperDark;
+      ctx.fillRect(-3.5, 11, 9.5, 6.5);
+      ctx.fillStyle = isFront ? THEME.brassHighlight : THEME.brassMid;
+      ctx.fillRect(2, 12.5, 4.5, 4.5);
 
       ctx.restore();
     }
