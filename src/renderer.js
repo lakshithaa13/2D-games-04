@@ -99,6 +99,7 @@
         this._drawArenaFrame(ctx, ww, wh, scene.level);
         this._drawPlatforms(ctx, scene.level.platforms || [], scene.level.accentColor);
         this._drawPillars(ctx, scene.level.pillars || []);
+        this._drawMovingGears(ctx, scene.movingGears || []);
         this._drawVents(ctx, scene.level.vents || []);
         this._drawNodes(ctx, scene.nodes, scene.time);
         this._drawParticles(ctx, scene.particles);
@@ -575,6 +576,47 @@
       ctx.fill();
 
       ctx.restore();
+    }
+
+    _drawMovingGears(ctx, movingGears) {
+      for (const gear of movingGears) {
+        ctx.save();
+        // Brass guide rail showing gear patrol path
+        if (gear.moveRange > 0) {
+          const x1 = gear.moveAxis === 'x' ? gear.baseX - gear.moveRange : gear.baseX;
+          const x2 = gear.moveAxis === 'x' ? gear.baseX + gear.moveRange : gear.baseX;
+          const y1 = gear.moveAxis === 'y' ? gear.baseY - gear.moveRange : gear.baseY;
+          const y2 = gear.moveAxis === 'y' ? gear.baseY + gear.moveRange : gear.baseY;
+
+          ctx.strokeStyle = 'rgba(219, 176, 92, 0.25)';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          ctx.fillStyle = THEME.brassMid;
+          ctx.beginPath();
+          ctx.arc(x1, y1, 5, 0, Math.PI * 2);
+          ctx.arc(x2, y2, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Solid foreground gear body
+        this._drawSingleGear(ctx, gear, 0.98);
+
+        // Collision flash ring or subtle amber rim indicator
+        ctx.save();
+        ctx.translate(gear.x, gear.y);
+        ctx.strokeStyle = gear.flashTimer > 0 ? THEME.aetherCyan : 'rgba(255, 155, 56, 0.45)';
+        ctx.lineWidth = gear.flashTimer > 0 ? 3.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, gear.radius * 0.84, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     _drawGears(ctx, gears, layer) {

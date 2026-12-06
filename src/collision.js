@@ -1,0 +1,311 @@
+/**
+ * GYROFORGE — Optimized 2D Platformer & Mechanical Obstacle Collision System
+ */
+(function initCollision(global) {
+  'use strict';
+
+  const GYROFORGE = (global.GYROFORGE = global.GYROFORGE || {});
+
+  const EPSILON = 0.001;
+  const MAX_STEP_DISPLACEMENT = 12;
+  const MAX_SUBSTEPS = 4;
+
+  class CollisionSystem {
+    /**
+     * Broad-phase + exact AABB overlap test centered on (cx, cy).
+     */
+    aabbOverlaps(cx, cy, halfW, halfH, rect) {
+      return (
+        cx + halfW > rect.x &&
+        cx - halfW < rect.x + rect.w &&
+        cy + halfH > rect.y &&
+        cy - halfH < rect.y + rect.h
+      );
+    }
+
+    /**
+     * Tests overlap between a centered AABB and a circle (with broad-phase rejection).
+     * Returns null or separation contact { nx, ny, overlap, contactX, contactY }.
+     */
+    resolveAabbVsCircle(cx, cy, halfW, halfH, circleX, circleY, radius) {
+      // Broad-phase AABB rejection
+      if (
+        cx + halfW <= circleX - radius ||
+        cx - halfW >= circleX + radius ||
+        cy + halfH <= circleY - radius ||
+        cy - halfH >= circleY + radius
+      ) {
+        return null;
+      }
+
+      const closestX = Math.max(cx - halfW, Math.min(circleX, cx + halfW));
+      const closestY = Math.max(cy - halfH, Math.min(circleY, cy + halfH));
+
+      const dx = closestX - circleX;
+      const dy = closestY - circleY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq >= radius * radius) {
+        return null;
+      }
+
+      const dist = Math.sqrt(distSq);
+      let nx = 0;
+      let ny = 0;
+
+      if (dist > 0.0001) {
+        nx = dx / dist;
+        ny = dy / dist;
+      } else {
+        // Fallback when player center enters gear interior
+        const pdx = cx - circleX;
+        const pdy = cy - circleY;
+        const pDist = Math.hypot(pdx, pdy);
+        if (pDist > 0.0001) {
+          nx = pdx / pDist;
+          ny = pdy / pDist;
+        } else {
+          ny = -1;
+        }
+      }
+
+      return {
+        nx,
+        ny,
+        overlap: radius - dist + EPSILON,
+        contactX: closestX,
+        contactY: closestY,
+      };
+    }
+
+    /**
+     * Advances player position with adaptive sub-stepping and resolves all solid
+     * platform, pillar, conveyor, boundary, and moving gear collisions.
+     *
+     * @param {Object} player
+     * @param {Object[]} solidGroups Array of rect arrays (e.g. [platforms, pillars, conveyors])
+     * @param {Object[]} movingGears Active solid mechanical gears
+     * @param {{ minX: number, maxX: number, minY: number, floorY: number }} bounds
+     * @param {number} dt
+     * @returns {Object} Collision events & feedback telemetry for this frame
+     */
+    stepPlayer(player, solidGroups, movingGears, bounds, dt) {
+      const halfW = player.width * 0.5;
+      const halfH = player.height * 0.5;
+      const wasOnGround = player.onGround;
+
+      const carryVx = player.onGround ? player.groundConveyorSpeed : 0;
+      const totalVx = player.vx + carryVx;
+
+      const maxTravel = Math.max(Math.abs(totalVx * dt), Math.abs(player.vy * dt));
+      const subSteps = Math.min(
+        MAX_SUBSTEPS,
+        Math.max(1, Math.ceil(maxTravel / MAX_STEP_DISPLACEMENT))
+      );
+      const subDt = dt / subSteps;
+
+      const events = {
+        landed: false,
+        impactSpeed: 0,
+        wallHit: null,
+        wallContactX: player.x,
+        wallContactY: player.y,
+        ceilingHit: false,
+        gearHit: false,
+        gearContactX: 0,
+        gearContactY: 0,
+        gearImpactSpeed: 0,
+        standingSurface: null,
+      };
+
+      let peakFallVy = player.vy > 0 ? player.vy : 0;
+
+      for (let s = 0; s < subSteps; s += 1) {
+        const stepCarryVx = player.onGround ? player.groundConveyorSpeed : 0;
+        const stepVx = player.vx + stepCarryVx;
+
+        // --- 1. Horizontal Sweep & Solid Resolution ---
+        player.x += stepVx * subDt;
+
+        if (player.x - halfW < bounds.minX) {
+          if (Math.abs(player.vx) > 95) {
+            events.wallHit = 'left';
+            events.wallContactX = bounds.minX;
+            events.wallContactY = player.y;
+          }
+          player.x = bounds.minX + halfW;
+          player.vx = 0;
+        } else if (player.x + halfW > bounds.maxX) {
+          if (Math.abs(player.vx) > 95) {
+            events.wallHit = 'right';
+            events.wallContactX = bounds.maxX;
+            events.wallContactY = player.y;
+          }
+          player.x = bounds.maxX - halfW;
+          player.vx = 0;
+        }
+
+        for (let g = 0; g < solidGroups.length; g += 1) {
+          const group = solidGroups[g];
+          for (let i = 0; i < group.length; i += 1) {
+            const rect = group[i];
+            if (!this.aabbOverlaps(player.x, player.y, halfW, halfH, rect)) continue;
+
+            if (stepVx > 0) {
+              if (Math.abs(player.vx) > 95) {
+                events.wallHit = 'right';
+                events.wallContactX = rect.x;
+                events.wallContactY = player.y;
+              }
+              player.x = rect.x - halfW;
+              player.vx = 0;
+            } else if (stepVx < 0) {
+              if (Math.abs(player.vx) > 95) {
+                events.wallHit = 'left';
+                events.wallContactX = rect.x + rect.w;
+                events.wallContactY = player.y;
+              }
+              player.x = rect.x + rect.w + halfW;
+              player.vx = 0;
+            }
+          }
+        }
+
+        // --- 2. Vertical Sweep & Landing/Falling Detection ---
+        if (player.vy > peakFallVy) {
+          peakFallVy = player.vy;
+        }
+
+        player.y += player.vy * subDt;
+        player.onGround = false;
+        player.groundConveyorSpeed = 0;
+
+        if (player.y - halfH < bounds.minY) {
+          if (player.vy < -110) {
+            events.ceilingHit = true;
+          }
+          player.y = bounds.minY + halfH;
+          if (player.vy < 0) player.vy = 0;
+        }
+
+        if (player.y + halfH >= bounds.floorY) {
+          player.y = bounds.floorY - halfH;
+          if (player.vy > peakFallVy) peakFallVy = player.vy;
+          player.vy = 0;
+          player.onGround = true;
+          events.standingSurface = 'floor';
+        }
+
+        for (let g = 0; g < solidGroups.length; g += 1) {
+          const group = solidGroups[g];
+          for (let i = 0; i < group.length; i += 1) {
+            const rect = group[i];
+            if (!this.aabbOverlaps(player.x, player.y, halfW, halfH, rect)) continue;
+
+            if (player.vy >= 0) {
+              player.y = rect.y - halfH;
+              if (player.vy > peakFallVy) peakFallVy = player.vy;
+              player.vy = 0;
+              player.onGround = true;
+              if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
+                player.groundConveyorSpeed = rect.dirX * rect.speed;
+                events.standingSurface = 'conveyor';
+              } else {
+                events.standingSurface = rect.metal ? 'platform' : 'pillar';
+              }
+            } else {
+              if (player.vy < -110) {
+                events.ceilingHit = true;
+              }
+              player.y = rect.y + rect.h + halfH;
+              player.vy = 0;
+            }
+          }
+        }
+
+        // --- 3. Moving Gears & Mechanical Obstacles ---
+        for (let i = 0; i < movingGears.length; i += 1) {
+          const gear = movingGears[i];
+          const hit = this.resolveAabbVsCircle(
+            player.x,
+            player.y,
+            halfW,
+            halfH,
+            gear.x,
+            gear.y,
+            gear.radius
+          );
+          if (!hit) continue;
+
+          player.x += hit.nx * hit.overlap;
+          player.y += hit.ny * hit.overlap;
+
+          // Tangential rim velocity from rotating gear teeth
+          const rimSpeed = gear.speed * gear.radius;
+          const tangentVx = -hit.ny * rimSpeed;
+          const tangentVy = hit.nx * rimSpeed;
+
+          const relVx = player.vx - (gear.vx || 0);
+          const relVy = player.vy - (gear.vy || 0);
+          const normalVel = relVx * hit.nx + relVy * hit.ny;
+          const impactSpeed = Math.abs(normalVel) + Math.abs(rimSpeed) * 0.25;
+
+          if (hit.ny < -0.58 && player.vy >= 0) {
+            // Landing on top crest of a moving gear
+            player.onGround = true;
+            if (player.vy > peakFallVy) peakFallVy = player.vy;
+            player.vy = gear.vy || 0;
+            player.groundConveyorSpeed = (gear.vx || 0) + tangentVx * 0.65;
+            events.standingSurface = 'gear';
+          } else if (normalVel < 0) {
+            // Smooth bounce + tangential spin deflection off gear teeth
+            const restitution = 0.45;
+            player.vx -= (1 + restitution) * normalVel * hit.nx;
+            player.vy -= (1 + restitution) * normalVel * hit.ny;
+            player.vx += tangentVx * 0.45;
+            player.vy += tangentVy * 0.35;
+          }
+
+          if (!events.gearHit || impactSpeed > events.gearImpactSpeed) {
+            events.gearHit = true;
+            events.gearContactX = hit.contactX;
+            events.gearContactY = hit.contactY;
+            events.gearImpactSpeed = impactSpeed;
+          }
+        }
+
+        // Safety clamp against arena boundaries after gear push
+        if (player.x - halfW < bounds.minX) player.x = bounds.minX + halfW;
+        if (player.x + halfW > bounds.maxX) player.x = bounds.maxX - halfW;
+        if (player.y - halfH < bounds.minY) player.y = bounds.minY + halfH;
+        if (player.y + halfH > bounds.floorY) {
+          player.y = bounds.floorY - halfH;
+          if (player.vy > 0) player.vy = 0;
+          player.onGround = true;
+        }
+      }
+
+      if (!wasOnGround && player.onGround && peakFallVy > 110) {
+        events.landed = true;
+        events.impactSpeed = peakFallVy;
+      }
+
+      return events;
+    }
+
+    /**
+     * Checks overlap between player's AABB and a circular Aether Node.
+     */
+    overlapsNode(player, node) {
+      const halfW = player.width * 0.5;
+      const halfH = player.height * 0.5;
+      const closestX = Math.max(player.x - halfW, Math.min(node.x, player.x + halfW));
+      const closestY = Math.max(player.y - halfH, Math.min(node.y, player.y + halfH));
+      const dx = node.x - closestX;
+      const dy = node.y - closestY;
+      return dx * dx + dy * dy <= node.radius * node.radius;
+    }
+  }
+
+  GYROFORGE.CollisionSystem = CollisionSystem;
+})(window);

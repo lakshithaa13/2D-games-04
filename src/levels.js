@@ -44,6 +44,9 @@
       conveyors: [
         { x: 340, y: 760, w: 300, h: 36, dirX: 1, dirY: 0, speed: 170 },
       ],
+      movingGears: [
+        { x: 850, y: 800, radius: 48, teeth: 10, speed: 1.8, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.1, phase: 0 },
+      ],
       furnaces: [
         { x: 180, y: 80, w: 180, h: 32 },
         { x: 1220, y: 80, w: 180, h: 32 },
@@ -92,6 +95,10 @@
       conveyors: [
         { x: 320, y: 770, w: 260, h: 34, dirX: 1, dirY: 0, speed: 185 },
         { x: 1010, y: 530, w: 260, h: 36, dirX: 1, dirY: 0, speed: 185 },
+      ],
+      movingGears: [
+        { x: 520, y: 690, radius: 44, teeth: 10, speed: -2.0, metal: 'brass', moveAxis: 'y', moveRange: 75, moveFreq: 1.3, phase: 0 },
+        { x: 1350, y: 510, radius: 42, teeth: 10, speed: 1.9, metal: 'copper', moveAxis: 'y', moveRange: 70, moveFreq: 1.4, phase: 1.5 },
       ],
       furnaces: [
         { x: 640, y: 80, w: 320, h: 32 },
@@ -145,6 +152,10 @@
         { x: 140, y: 500, w: 240, h: 36, dirX: -1, dirY: 0, speed: 190 },
         { x: 1220, y: 500, w: 240, h: 36, dirX: 1, dirY: 0, speed: 190 },
       ],
+      movingGears: [
+        { x: 625, y: 500, radius: 40, teeth: 10, speed: 2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 0 },
+        { x: 975, y: 500, radius: 40, teeth: 10, speed: -2.1, metal: 'copper', moveAxis: 'y', moveRange: 80, moveFreq: 1.35, phase: 3.14 },
+      ],
       furnaces: [
         { x: 700, y: 76, w: 200, h: 28 },
       ],
@@ -194,6 +205,10 @@
       conveyors: [
         { x: 550, y: 625, w: 230, h: 36, dirX: 1, dirY: 0, speed: 200 },
         { x: 840, y: 295, w: 230, h: 36, dirX: -1, dirY: 0, speed: 200 },
+      ],
+      movingGears: [
+        { x: 780, y: 800, radius: 48, teeth: 10, speed: 2.0, metal: 'brass', moveAxis: 'x', moveRange: 120, moveFreq: 1.3, phase: 0 },
+        { x: 780, y: 175, radius: 40, teeth: 10, speed: -2.2, metal: 'copper', moveAxis: 'y', moveRange: 55, moveFreq: 1.5, phase: 1.0 },
       ],
       furnaces: [
         { x: 220, y: 78, w: 220, h: 30 },
@@ -253,6 +268,11 @@
       conveyors: [
         { x: 280, y: 740, w: 240, h: 36, dirX: -1, dirY: 0, speed: 200 },
         { x: 1080, y: 740, w: 240, h: 36, dirX: 1, dirY: 0, speed: 200 },
+      ],
+      movingGears: [
+        { x: 430, y: 650, radius: 44, teeth: 10, speed: 2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 0 },
+        { x: 1170, y: 650, radius: 44, teeth: 10, speed: -2.2, metal: 'brass', moveAxis: 'x', moveRange: 65, moveFreq: 1.4, phase: 3.14 },
+        { x: 800, y: 400, radius: 52, teeth: 12, speed: -2.4, metal: 'copper', moveAxis: 'x', moveRange: 140, moveFreq: 1.25, phase: 0 },
       ],
       furnaces: [
         { x: 400, y: 78, w: 220, h: 28 },

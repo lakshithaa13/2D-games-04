@@ -11,6 +11,7 @@
     THEME,
     DEFAULT_SETTINGS,
     Camera2D,
+    CollisionSystem,
     getLevelByIndex,
     getLevelCount,
     validateLevelArchitecture,
@@ -73,6 +74,8 @@
       this.steamTimer = 0;
       this.emberTimer = 0;
       this.stepTimer = 0;
+      this.clangCooldown = 0;
+      this.gearFeedbackCooldown = 0;
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -80,8 +83,11 @@
         worldWidth: GAME_CONFIG.worldWidth,
         worldHeight: GAME_CONFIG.worldHeight,
       });
+      this.collision = new CollisionSystem();
 
       this.gears = [];
+      this.movingGears = [];
+      this.solidGroups = [];
       this.nodes = [];
       this.particles = [];
       this.shockwaves = [];
@@ -134,6 +140,22 @@
         angle: 0,
       }));
 
+      this.movingGears = (level.movingGears || []).map((g) => ({
+        ...g,
+        baseX: g.x,
+        baseY: g.y,
+        vx: 0,
+        vy: 0,
+        angle: 0,
+        flashTimer: 0,
+      }));
+
+      this.solidGroups = [
+        level.platforms || [],
+        level.pillars || [],
+        level.conveyors || [],
+      ];
+
       this.nodes = level.nodes.map((n) => ({
         ...n,
         attuned: false,
@@ -144,6 +166,8 @@
       this.steamTimer = 0;
       this.emberTimer = 0;
       this.stepTimer = 0;
+      this.clangCooldown = 0;
+      this.gearFeedbackCooldown = 0;
 
       this.player.x = level.spawn.x;
       this.player.y = level.spawn.y;
@@ -295,6 +319,22 @@
         gear.angle += gear.speed * dt;
       }
 
+      for (const gear of this.movingGears) {
+        gear.angle += gear.speed * dt;
+        if (gear.flashTimer > 0) {
+          gear.flashTimer = Math.max(0, gear.flashTimer - dt);
+        }
+        if (gear.moveRange > 0 && dt > 0) {
+          const prevX = gear.x;
+          const prevY = gear.y;
+          const offset = Math.sin(this.time * gear.moveFreq + (gear.phase || 0)) * gear.moveRange;
+          gear.x = gear.moveAxis === 'x' ? gear.baseX + offset : gear.baseX;
+          gear.y = gear.moveAxis === 'y' ? gear.baseY + offset : gear.baseY;
+          gear.vx = (gear.x - prevX) / dt;
+          gear.vy = (gear.y - prevY) / dt;
+        }
+      }
+
       this._updateSteamVents(level, dt);
       this._updateForgeEmbers(level, dt);
       this._updateParticles(dt);
@@ -314,9 +354,7 @@
     _updatePlayer(level, dt) {
       const cfg = GAME_CONFIG.player;
       const player = this.player;
-      const halfW = player.width * 0.5;
       const halfH = player.height * 0.5;
-      const wasOnGround = player.onGround;
 
       // Horizontal input (A/D, ArrowLeft/ArrowRight, or optional Pointer Thrust)
       let moveX = this.input.getHorizontalAxis();
@@ -389,81 +427,68 @@
       // Gravity
       player.vy = Math.min(cfg.maxFallSpeed, player.vy + cfg.gravity * dt);
 
-      const solids = [
-        ...(level.platforms || []),
-        ...(level.pillars || []),
-        ...(level.conveyors || []),
-      ];
+      if (this.clangCooldown > 0) {
+        this.clangCooldown = Math.max(0, this.clangCooldown - dt);
+      }
+      if (this.gearFeedbackCooldown > 0) {
+        this.gearFeedbackCooldown = Math.max(0, this.gearFeedbackCooldown - dt);
+      }
 
       const worldW = level.worldWidth || GAME_CONFIG.worldWidth;
       const worldH = level.worldHeight || GAME_CONFIG.worldHeight;
-      const minX = GAME_CONFIG.arenaPadding + 7;
-      const maxX = worldW - GAME_CONFIG.arenaPadding - 7;
-      const minY = GAME_CONFIG.arenaPadding + 7;
-      const floorY = worldH - GAME_CONFIG.arenaPadding - 7;
+      const bounds = {
+        minX: GAME_CONFIG.arenaPadding + 7,
+        maxX: worldW - GAME_CONFIG.arenaPadding - 7,
+        minY: GAME_CONFIG.arenaPadding + 7,
+        floorY: worldH - GAME_CONFIG.arenaPadding - 7,
+      };
 
-      // 1. Move X (including standing conveyor carry) & resolve horizontal collisions
-      const totalVx = player.vx + (player.onGround ? player.groundConveyorSpeed : 0);
-      player.x += totalVx * dt;
+      const col = this.collision.stepPlayer(
+        player,
+        this.solidGroups,
+        this.movingGears,
+        bounds,
+        dt
+      );
 
-      if (player.x - halfW < minX) {
-        player.x = minX + halfW;
-        player.vx = 0;
-      } else if (player.x + halfW > maxX) {
-        player.x = maxX - halfW;
-        player.vx = 0;
-      }
-
-      for (const rect of solids) {
-        if (this._aabbOverlaps(player.x, player.y, halfW, halfH, rect)) {
-          if (totalVx > 0) {
-            player.x = rect.x - halfW;
-          } else if (totalVx < 0) {
-            player.x = rect.x + rect.w + halfW;
-          }
-          player.vx = 0;
-        }
-      }
-
-      // 2. Move Y & resolve vertical collisions (platforms, pillars, conveyors, floor)
-      const prevVy = player.vy;
-      player.y += player.vy * dt;
-      player.onGround = false;
-      player.groundConveyorSpeed = 0;
-
-      if (player.y - halfH < minY) {
-        player.y = minY + halfH;
-        if (player.vy < 0) player.vy = 0;
-      }
-
-      if (player.y + halfH >= floorY) {
-        player.y = floorY - halfH;
-        player.vy = 0;
-        player.onGround = true;
-      }
-
-      for (const rect of solids) {
-        if (this._aabbOverlaps(player.x, player.y, halfW, halfH, rect)) {
-          if (player.vy >= 0) {
-            player.y = rect.y - halfH;
-            player.vy = 0;
-            player.onGround = true;
-            if (typeof rect.dirX === 'number' && rect.dirX !== 0) {
-              player.groundConveyorSpeed = rect.dirX * rect.speed;
-            }
-          } else {
-            player.y = rect.y + rect.h + halfH;
-            player.vy = 0;
-          }
-        }
-      }
-
-      // Smooth landing squash & foot dust
-      if (!wasOnGround && player.onGround && prevVy > 150) {
-        const impact = Math.min(0.26, prevVy / 2400);
+      // Landing feedback
+      if (col.landed) {
+        const impact = Math.min(0.28, col.impactSpeed / 2300);
         player.scaleX = 1 + impact;
         player.scaleY = 1 - impact;
-        this._spawnFootDust(player.x, player.y + halfH, 8, 'rgba(219, 176, 92, 0.85)');
+        const dustColor =
+          col.standingSurface === 'conveyor'
+            ? 'rgba(255, 155, 56, 0.85)'
+            : 'rgba(219, 176, 92, 0.85)';
+        this._spawnFootDust(player.x, player.y + halfH, 8, dustColor);
+        this.audio?.playLand(Math.min(1, col.impactSpeed / 720));
+        if (col.impactSpeed > 540) {
+          this.camera.addShake(2.6, 0.12);
+        }
+      }
+
+      // Wall / Ceiling impact feedback (throttled)
+      if ((col.wallHit || col.ceilingHit) && this.clangCooldown <= 0) {
+        this.clangCooldown = 0.18;
+        const sx = col.ceilingHit ? player.x : col.wallContactX;
+        const sy = col.ceilingHit ? player.y - halfH : col.wallContactY;
+        this._spawnSparks(sx, sy, THEME.brassHighlight, 5);
+        this.audio?.playClang(0.3);
+      }
+
+      // Moving gear collision feedback (sparks + rim flash + shake + clang)
+      if (col.gearHit && this.gearFeedbackCooldown <= 0) {
+        this.gearFeedbackCooldown = 0.2;
+        this._spawnSparks(col.gearContactX, col.gearContactY, THEME.amberGlow, 10);
+        this.camera.addShake(3.4, 0.14);
+        this.audio?.playClang(0.75);
+        for (const gear of this.movingGears) {
+          const dx = col.gearContactX - gear.x;
+          const dy = col.gearContactY - gear.y;
+          if (dx * dx + dy * dy <= (gear.radius + 16) * (gear.radius + 16)) {
+            gear.flashTimer = 0.16;
+          }
+        }
       }
 
       // Spring squash/stretch smoothly back to (1, 1)
@@ -480,7 +505,12 @@
         this.stepTimer += dt;
         if (this.stepTimer >= cfg.stepInterval) {
           this.stepTimer = 0;
-          this._spawnFootDust(player.x - player.facing * 6, player.y + halfH, 2, 'rgba(205, 195, 175, 0.6)');
+          this._spawnFootDust(
+            player.x - player.facing * 6,
+            player.y + halfH,
+            2,
+            'rgba(205, 195, 175, 0.6)'
+          );
         }
       } else {
         player.animState = 'idle';
@@ -489,13 +519,25 @@
       }
     }
 
-    _aabbOverlaps(cx, cy, halfW, halfH, rect) {
-      return (
-        cx + halfW > rect.x &&
-        cx - halfW < rect.x + rect.w &&
-        cy + halfH > rect.y &&
-        cy - halfH < rect.y + rect.h
-      );
+    _spawnSparks(x, y, color, count) {
+      if (this.settings.steamFx === 'off') return;
+      const n = this.settings.steamFx === 'reduced' ? Math.ceil(count * 0.5) : count;
+      for (let i = 0; i < n; i += 1) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 80 + Math.random() * 140;
+        this._spawnParticle({
+          x,
+          y,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 40,
+          size: 2 + Math.random() * 2,
+          maxLife: 0.25 + Math.random() * 0.2,
+          color,
+          alpha: 0.95,
+          glow: true,
+          grow: false,
+        });
+      }
     }
 
     _spawnFootDust(x, y, count, color) {
@@ -520,37 +562,23 @@
     _checkNodes() {
       let newlyAttuned = false;
       let attunedCount = 0;
-      const halfW = this.player.width * 0.5;
-      const halfH = this.player.height * 0.5;
 
       for (const node of this.nodes) {
-        if (!node.attuned) {
-          const closestX = Math.max(
-            this.player.x - halfW,
-            Math.min(node.x, this.player.x + halfW)
-          );
-          const closestY = Math.max(
-            this.player.y - halfH,
-            Math.min(node.y, this.player.y + halfH)
-          );
-          const dx = node.x - closestX;
-          const dy = node.y - closestY;
-          if (dx * dx + dy * dy <= node.radius * node.radius) {
-            node.attuned = true;
-            newlyAttuned = true;
-            this.shockwaves.push({
-              x: node.x,
-              y: node.y,
-              startRadius: node.radius * 0.8,
-              endRadius: 88,
-              age: 0,
-              duration: 0.45,
-              color: THEME.aetherCyan,
-            });
-            this._spawnBurst(node.x, node.y, THEME.aetherCyan, 16);
-            this.camera.addShake(5.5, 0.2);
-            this.audio?.playAttune();
-          }
+        if (!node.attuned && this.collision.overlapsNode(this.player, node)) {
+          node.attuned = true;
+          newlyAttuned = true;
+          this.shockwaves.push({
+            x: node.x,
+            y: node.y,
+            startRadius: node.radius * 0.8,
+            endRadius: 88,
+            age: 0,
+            duration: 0.45,
+            color: THEME.aetherCyan,
+          });
+          this._spawnBurst(node.x, node.y, THEME.aetherCyan, 16);
+          this.camera.addShake(5.5, 0.2);
+          this.audio?.playAttune();
         }
         if (node.attuned) {
           attunedCount += 1;
@@ -686,6 +714,7 @@
         time: this.time,
         level,
         gears: this.gears,
+        movingGears: this.movingGears,
         nodes: this.nodes,
         particles: this.particles,
         shockwaves: this.shockwaves,
