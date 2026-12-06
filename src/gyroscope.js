@@ -53,7 +53,28 @@
       this.innerAligned = false;
       this.bothAligned = false;
       this.impactFlashTimer = 0;
+      this.activationCount = 0;
+      this.reversalNoticeTimer = 0;
       this.crankTickAccumulator = 0;
+    }
+
+    /**
+     * Registers a discrete gyroscope activation and reports whether the 3rd-activation
+     * conveyor reversal threshold was reached.
+     * @returns {{ activationCount: number, cycleStep: number, shouldReverse: boolean }}
+     */
+    registerActivation() {
+      this.activationCount += 1;
+      const mod = this.activationCount % 3;
+      const shouldReverse = mod === 0;
+      if (shouldReverse) {
+        this.reversalNoticeTimer = 1.1;
+      }
+      return {
+        activationCount: this.activationCount,
+        cycleStep: shouldReverse ? 3 : mod,
+        shouldReverse,
+      };
     }
 
     /**
@@ -101,6 +122,9 @@
       this.isCranking = outerInput !== 0 || innerInput !== 0;
       if (this.impactFlashTimer > 0) {
         this.impactFlashTimer = Math.max(0, this.impactFlashTimer - dt);
+      }
+      if (this.reversalNoticeTimer > 0) {
+        this.reversalNoticeTimer = Math.max(0, this.reversalNoticeTimer - dt);
       }
 
       // Independent momentum-based rotation, gradual deceleration & aerodynamic wind torque
@@ -245,6 +269,9 @@
         precessionTilt: this.precessionTilt,
         isCranking: this.isCranking,
         impactFlash: this.impactFlashTimer > 0,
+        activationCount: this.activationCount,
+        cycleStep: this.activationCount === 0 ? 0 : (this.activationCount % 3) || 3,
+        reversalNoticeActive: this.reversalNoticeTimer > 0,
       };
     }
   }

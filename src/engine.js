@@ -88,6 +88,7 @@
       this.lastReportedTiltKey = '';
       this.lastReportedWindKey = '';
       this.lastReportedJoltPhase = 'CALM';
+      this.lastReportedActivationKey = '';
 
       this.camera = new Camera2D({
         viewWidth: GAME_CONFIG.logicalWidth,
@@ -178,7 +179,10 @@
       }));
 
       this.platforms = this.platformBalancer.createPlatforms(level.platforms);
-      this.conveyors = this.conveyorSystem.createConveyors(level.conveyors);
+      this.conveyors = this.conveyorSystem.createConveyors(
+        level.conveyors,
+        level.gyroscopes
+      );
 
       this.solidGroups = [
         this.platforms,
@@ -205,6 +209,7 @@
       this.lastReportedTiltKey = '0/BALANCED';
       this.lastReportedWindKey = `${windSnap.dirSign}/${windSnap.percent}`;
       this.lastReportedJoltPhase = 'CALM';
+      this.lastReportedActivationKey = '0/false';
 
       this.nodes = level.nodes.map((n) => ({
         ...n,
@@ -408,6 +413,33 @@
       const joltEvent = this.jolts.update(dt, windSnap.signedForce);
       const crankInput = this.input.getGyroCrankAxis();
       const trimInput = this.input.getGyroTrimAxis();
+
+      if (this.input.wasGyroActivationJustPressed()) {
+        const act = this.gyroscope.registerActivation();
+        if (act.shouldReverse) {
+          const reversed = this.conveyorSystem.reverseAdjacentConveyors(this.conveyors);
+          this.audio?.playConveyorReverse();
+          this.camera.addShake(3.2, 0.18);
+
+          const primaryGyro = level.gyroscopes?.[0];
+          if (primaryGyro) {
+            this.shockwaves.push({
+              x: primaryGyro.x,
+              y: primaryGyro.y,
+              startRadius: primaryGyro.radius * 0.4,
+              endRadius: primaryGyro.radius * 1.65,
+              age: 0,
+              duration: 0.5,
+              color: THEME.aetherCyan,
+            });
+          }
+          for (const conv of reversed) {
+            this._spawnSparks(conv.x + 14, conv.y + conv.h * 0.5, THEME.aetherCyan, 6);
+            this._spawnSparks(conv.x + conv.w - 14, conv.y + conv.h * 0.5, THEME.aetherCyan, 6);
+          }
+        }
+      }
+
       const gyroEvents = this.gyroscope.update(crankInput, trimInput, dt, windSnap.signedForce);
 
       if (joltEvent.triggered) {
@@ -485,18 +517,21 @@
       const ringKey = `${gyroSnap.outerDeg}/${gyroSnap.innerDeg}/${gyroSnap.bothAligned}`;
       const tiltKey = `${this.platformBalance.dominantTiltDeg}/${this.platformBalance.status}`;
       const windKey = `${windSnap.dirSign}/${windSnap.percent}`;
+      const actKey = `${gyroSnap.activationCount}/${gyroSnap.reversalNoticeActive}`;
       if (
         gyroSnap.stabilityPercent !== this.lastReportedStability ||
         ringKey !== this.lastReportedRingKey ||
         tiltKey !== this.lastReportedTiltKey ||
         windKey !== this.lastReportedWindKey ||
-        joltSnap.phase !== this.lastReportedJoltPhase
+        joltSnap.phase !== this.lastReportedJoltPhase ||
+        actKey !== this.lastReportedActivationKey
       ) {
         this.lastReportedStability = gyroSnap.stabilityPercent;
         this.lastReportedRingKey = ringKey;
         this.lastReportedTiltKey = tiltKey;
         this.lastReportedWindKey = windKey;
         this.lastReportedJoltPhase = joltSnap.phase;
+        this.lastReportedActivationKey = actKey;
         this._emitHud();
       }
 

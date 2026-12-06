@@ -218,6 +218,39 @@
         // Ignore audio errors on restricted devices
       }
     }
+
+    playConveyorReverse() {
+      const ctx = this._ensureContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc1.type = 'triangle';
+        osc1.frequency.setValueAtTime(310, now);
+        osc1.frequency.exponentialRampToValueAtTime(620, now + 0.16);
+
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(465, now + 0.06);
+        osc2.frequency.exponentialRampToValueAtTime(280, now + 0.24);
+
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+
+        osc1.connect(gain);
+        osc2.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc1.start(now);
+        osc2.start(now + 0.06);
+        osc1.stop(now + 0.27);
+        osc2.stop(now + 0.27);
+      } catch {
+        // Ignore audio errors on restricted devices
+      }
+    }
   }
 
   GYROFORGE.SoundManager = SoundManager;

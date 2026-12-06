@@ -33,6 +33,7 @@
       hudRings: document.getElementById('hud-rings'),
       hudTilt: document.getElementById('hud-tilt'),
       hudWind: document.getElementById('hud-wind'),
+      hudActivations: document.getElementById('hud-activations'),
       hudState: document.getElementById('hud-state'),
       footerLevelName: document.getElementById('footer-level-name'),
       levelGrid: document.getElementById('level-grid'),
@@ -232,6 +233,20 @@
           dom.hudWind.classList.add('is-caution');
         } else {
           dom.hudWind.classList.add('is-stable');
+        }
+      }
+      if (dom.hudActivations && snapshot.gyro) {
+        const countStr = String(snapshot.gyro.activationCount).padStart(2, '0');
+        const step = snapshot.gyro.cycleStep;
+        const suffix = snapshot.gyro.reversalNoticeActive ? 'REV!' : `${step}/3`;
+        dom.hudActivations.textContent = `${countStr} • ${suffix}`;
+        dom.hudActivations.classList.remove('is-aligned', 'is-partial', 'is-caution', 'is-jolting');
+        if (snapshot.gyro.reversalNoticeActive) {
+          dom.hudActivations.classList.add('is-aligned', 'is-jolting');
+        } else if (step === 2) {
+          dom.hudActivations.classList.add('is-caution');
+        } else {
+          dom.hudActivations.classList.add('is-partial');
         }
       }
       if (dom.hudState) {

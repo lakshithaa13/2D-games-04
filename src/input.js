@@ -124,6 +124,23 @@
     }
 
     /**
+     * Returns true once per discrete press of any gyroscope control key.
+     * @returns {boolean}
+     */
+    wasGyroActivationJustPressed() {
+      return (
+        this.keysJustPressed.has('KeyQ') ||
+        this.keysJustPressed.has('KeyE') ||
+        this.keysJustPressed.has('KeyU') ||
+        this.keysJustPressed.has('KeyO') ||
+        this.keysJustPressed.has('KeyZ') ||
+        this.keysJustPressed.has('KeyC') ||
+        this.keysJustPressed.has('KeyJ') ||
+        this.keysJustPressed.has('KeyL')
+      );
+    }
+
+    /**
      * Returns horizontal axis (-1, 0, +1) from A/D and Left/Right Arrow keys.
      * @returns {number}
      */

@@ -104,6 +104,7 @@
           ctx,
           scene.level.gyroscopes || [],
           platforms,
+          conveyors,
           scene.gyro,
           scene.time
         );
@@ -325,8 +326,8 @@
       }
     }
 
-    _drawGyroConduits(ctx, gyroscopes, platforms, gyro, time) {
-      if (!gyroscopes.length || !platforms.length) return;
+    _drawGyroConduits(ctx, gyroscopes, platforms, conveyors, gyro, time) {
+      if (!gyroscopes.length) return;
       const source = gyroscopes[0];
       const stability = gyro ? gyro.stability : 1;
       const color =
@@ -349,6 +350,19 @@
         ctx.lineTo(plat.x + plat.w * 0.5, plat.y + plat.h * 0.5);
         ctx.stroke();
       }
+
+      // Link lines to gyroscope-adjacent conveyors (glow cyan during reversal pulse)
+      for (const conv of conveyors) {
+        if (!conv.gyroAdjacent) continue;
+        const revActive = conv.reversalFlashTimer > 0;
+        ctx.strokeStyle = revActive ? 'rgba(77, 232, 224, 0.85)' : 'rgba(219, 176, 92, 0.22)';
+        ctx.lineWidth = revActive ? 3.2 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(source.x, source.y);
+        ctx.lineTo(conv.x + conv.w * 0.5, conv.y + conv.h * 0.5);
+        ctx.stroke();
+      }
+
       ctx.setLineDash([]);
       ctx.restore();
     }
@@ -624,6 +638,25 @@
       ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
       ctx.fill();
 
+      // 3-step activation cycle indicator pips at top of dial
+      const step = gyro.cycleStep || 0;
+      for (let p = 0; p < 3; p += 1) {
+        const px = (p - 1) * 12;
+        const py = -r - 18;
+        const lit = p < step;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = gyro.reversalNoticeActive
+          ? THEME.aetherCyan
+          : lit
+          ? THEME.amberGlow
+          : 'rgba(255, 255, 255, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = THEME.brassMid;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
       // Angle & Alignment Status Caption
       ctx.fillStyle = gyro.bothAligned ? THEME.aetherCyan : THEME.ivory;
       ctx.font = 'bold 10px Consolas, monospace';
@@ -729,8 +762,26 @@
         ctx.restore();
 
         // Heavy metallic side rails
-        ctx.strokeStyle = isSurging ? THEME.amberGlow : THEME.brassMid;
-        ctx.lineWidth = 3;
+        const flashRatio =
+          c.reversalFlashTimer > 0 && c.reversalDuration > 0
+            ? c.reversalFlashTimer / c.reversalDuration
+            : 0;
+
+        // Smooth reversal light wave sweep across conveyor bed
+        if (flashRatio > 0) {
+          const waveProgress = 1 - flashRatio;
+          const waveX = -halfW + waveProgress * c.w;
+          const waveGrad = ctx.createLinearGradient(waveX - 45, 0, waveX + 45, 0);
+          waveGrad.addColorStop(0, 'rgba(77, 232, 224, 0)');
+          waveGrad.addColorStop(0.5, `rgba(77, 232, 224, ${0.55 * flashRatio})`);
+          waveGrad.addColorStop(1, 'rgba(77, 232, 224, 0)');
+          ctx.fillStyle = waveGrad;
+          ctx.fillRect(-halfW + 4, -halfH + 4, c.w - 8, c.h - 8);
+        }
+
+        ctx.strokeStyle =
+          flashRatio > 0 ? THEME.aetherCyan : isSurging ? THEME.amberGlow : THEME.brassMid;
+        ctx.lineWidth = flashRatio > 0 ? 3.5 : 3;
         ctx.strokeRect(-halfW, -halfH, c.w, c.h);
 
         // Mechanical drive gears at both ends of the conveyor
@@ -760,20 +811,47 @@
           0.95
         );
 
-        // Center direction & stability status indicator badge
-        const badgeW = 54;
-        const badgeH = 15;
-        ctx.fillStyle = 'rgba(9, 11, 16, 0.88)';
+        // Expanding reversal gear pulse rings
+        if (flashRatio > 0) {
+          const pulseR = gearRadius + (1 - flashRatio) * 18;
+          ctx.strokeStyle = `rgba(77, 232, 224, ${0.8 * flashRatio})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(-halfW + 14, 0, pulseR, 0, Math.PI * 2);
+          ctx.moveTo(halfW - 14 + pulseR, 0);
+          ctx.arc(halfW - 14, 0, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Center direction & reversal status indicator badge
+        const badgeW = 58;
+        const badgeH = 16;
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.9)';
         ctx.fillRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH);
-        ctx.strokeStyle = isSurging ? THEME.amberGlow : dirSign > 0 ? THEME.brassBright : THEME.aetherCyan;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle =
+          flashRatio > 0
+            ? THEME.aetherCyan
+            : isSurging
+            ? THEME.amberGlow
+            : dirSign > 0
+            ? THEME.brassBright
+            : THEME.aetherCyan;
+        ctx.lineWidth = 1.2;
         ctx.strokeRect(-badgeW * 0.5, -badgeH * 0.5, badgeW, badgeH);
 
-        ctx.fillStyle = isSurging && c.stabilityReverse ? '#ff6259' : dirSign > 0 ? THEME.amberGlow : THEME.aetherCyan;
+        ctx.fillStyle =
+          flashRatio > 0.45
+            ? '#ffffff'
+            : isSurging && c.stabilityReverse
+            ? '#ff6259'
+            : dirSign > 0
+            ? THEME.amberGlow
+            : THEME.aetherCyan;
         ctx.font = 'bold 9px Consolas, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const dirTag = dirSign > 0 ? 'FWD →' : '← REV';
+        const dirTag =
+          flashRatio > 0.45 ? 'REV!' : dirSign > 0 ? 'FWD →' : '← REV';
         ctx.fillText(dirTag, 0, 0.5);
 
         ctx.restore();
